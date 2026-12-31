@@ -109,7 +109,7 @@ final class Plugin {
 				->add( new ReleaseStatus() )
 				->add( new \HexaPrWire\Core\Admin\ReleaseProfiles() )
 				->add( new \HexaPrWire\Core\Integrations\ReleaseProfileApi() )
-				->add( new \HexaPrWire\Core\Workflow\ReleaseApprovalApi() )
+				->add( new \HexaPrWire\Core\Workflow\ReleaseApprovalApi( $access ) )
 				->add( new \HexaPrWire\Core\Workflow\ReleaseApprovalNotice() )
 				->add( new \HexaPrWire\Core\Admin\ReleaseApprovalTab() )
 				->add( new \HexaPrWire\Core\Integrations\SmpGoLiveProcessing() )

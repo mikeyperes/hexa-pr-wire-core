@@ -1,8 +1,8 @@
 <?php
 /**
  * Checks the press release feed and approval calls inside WordPress: `wp eval-file tests/release-approvals-wp.php`.
- * It only reads and asks for refusals: no release is approved, sent back or changed. The switch and the key are put
- * back as they were.
+ * No existing release is changed and nothing is published. One temporary release is handed in, sent back and deleted
+ * with its picture; mail and notices are held back. The switch, the key and the notice address are put back.
  */
 
 use Hexa\PluginCore\CredentialVault\CredentialStore;
@@ -27,6 +27,10 @@ $call = static function ( string $method, string $route, string $key, array $par
 	return [ (int) $response->get_status(), (array) $response->get_data() ];
 };
 
+add_filter( 'pre_wp_mail', '__return_true', PHP_INT_MAX );
+$temporary = 0;
+$notice_before = get_option( ReleaseApprovalSettings::NOTICE_URL, null );
+update_option( ReleaseApprovalSettings::NOTICE_URL, '', false );
 $store = new CredentialStore();
 $key_before = $store->get( 'hexa-pr-wire-core', 'approval_api_key' );
 $enabled_before = get_option( ReleaseApprovalSettings::ENABLED, null );
@@ -77,7 +81,34 @@ try {
 	} else {
 		echo "SKIP no customer with a release on this site\n";
 	}
+	$policy = new HexaPrWire\Core\Customer\AccessPolicy( new HexaPrWire\Core\Infrastructure\WordPress\WordPressCustomerPolicyRepository() );
+	$limited = null;
+	foreach ( get_users( [ 'role__not_in' => [ 'administrator' ], 'number' => 500 ] ) as $user ) {
+		if ( ! $policy->can_publish( (int) $user->ID ) ) {
+			$limited = $user;
+			break;
+		}
+	}
+	if ( $limited ) {
+		$sent = [ 'owner_email' => $limited->user_email, 'title' => 'Temporary approval test release', 'content_html' => '<p>' . str_repeat( 'Temporary text. ', 40 ) . '</p>', 'source_ref' => 'test:' . wp_generate_uuid4(), 'release_date' => 'January 1, 2026', 'location' => 'Austin, Texas' ];
+		$check( 422 === $call( 'POST', '/releases', $key, $sent )[0], 'a release without a picture is not called waiting' );
+		$sent['image_url'] = (string) get_the_post_thumbnail_url( get_posts( [ 'post_type' => 'post', 'post_status' => 'publish', 'meta_key' => '_thumbnail_id', 'numberposts' => 1 ] )[0], 'thumbnail' );
+		[ $status, $made ] = $call( 'POST', '/releases', $key, $sent );
+		$found = get_posts( [ 'post_type' => 'post', 'post_status' => 'any', 'meta_key' => 'hprwc_source_ref', 'meta_value' => $sent['source_ref'], 'numberposts' => 5 ] );
+		$temporary = $found ? (int) $found[0]->ID : 0;
+		$check( 200 === $status && 1 === count( $found ) && 'pending' === get_post_status( $temporary ), 'sent again with a picture, the same release is finished and really waiting' );
+		$check( 'Austin, Texas' === $made['data']['release']['location'] && 'January 1, 2026' === $made['data']['release']['release_date'], 'its date and city are in the release fields' );
+		$check( false === $call( 'POST', '/releases', $key, $sent )[1]['data']['created'], 'the same reference makes no second release' );
+		$check( 403 === $call( 'POST', '/releases/' . $temporary . '/approve', $key, [ 'actor_email' => $limited->user_email ] )[0] && 'pending' === get_post_status( $temporary ), 'a customer without publishing rights cannot approve their own release' );
+		$check( 200 === $call( 'POST', '/releases/' . $temporary . '/send-back', $key, [ 'actor_email' => $admin->user_email, 'note' => 'Change the date.' ] )[0] && 'draft' === get_post_status( $temporary ), 'an administrator sends it back with a note' );
+		$check( 'Change the date.' === $call( 'GET', '/releases/' . $temporary, $key, [ 'actor_email' => $limited->user_email ] )[1]['data']['release']['review_note'], 'the owner reads the note' );
+	}
 } finally {
+	if ( $temporary ) {
+		wp_delete_attachment( (int) get_post_thumbnail_id( $temporary ), true );
+		wp_delete_post( $temporary, true );
+	}
+	null === $notice_before ? delete_option( ReleaseApprovalSettings::NOTICE_URL ) : update_option( ReleaseApprovalSettings::NOTICE_URL, $notice_before, false );
 	null === $key_before ? $store->delete( 'hexa-pr-wire-core', 'approval_api_key' ) : $store->store( 'hexa-pr-wire-core', 'approval_api_key', $key_before );
 	null === $enabled_before ? delete_option( ReleaseApprovalSettings::ENABLED ) : update_option( ReleaseApprovalSettings::ENABLED, $enabled_before, false );
 }

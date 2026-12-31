@@ -2,7 +2,9 @@
 
 namespace HexaPrWire\Core\Workflow;
 
+use HexaPrWire\Core\Admin\CustomerTermLimits;
 use HexaPrWire\Core\Contracts\Module;
+use HexaPrWire\Core\Customer\AccessPolicy;
 use HexaPrWire\Core\Customer\ReleaseOwner;
 use HexaPrWire\Core\Support\Activity;
 
@@ -19,7 +21,11 @@ final class ReleaseApprovalApi implements Module {
 	public const KEY_HEADER = 'x_hexa_key';
 	public const NOTE_META = 'hprwc_review_note';
 	public const SOURCE_META = 'hprwc_source_ref';
+	/** Marks a handed-in release that is not waiting yet, so handing it in again finishes it. */
+	private const UNFINISHED_META = 'hprwc_handin_unfinished';
 	private const STATUSES = [ 'pending', 'publish', 'future', 'draft' ];
+
+	public function __construct( private AccessPolicy $policy ) {}
 
 	/** Adds the routes. */
 	public function register(): void {
@@ -88,6 +94,7 @@ final class ReleaseApprovalApi implements Module {
 			'pages' => (int) $query->max_num_pages,
 			'counts' => $counts,
 			'sees_all' => null === $own,
+			'can_approve' => $this->policy->can_publish( (int) $actor->ID ),
 		] );
 	}
 
@@ -112,22 +119,49 @@ final class ReleaseApprovalApi implements Module {
 		}
 		$existing = get_posts( [ 'post_type' => 'post', 'post_status' => 'any', 'meta_key' => self::SOURCE_META, 'meta_value' => $source, 'numberposts' => 1 ] );
 		if ( $existing ) {
-			return $this->success( [ 'release' => $this->release( $existing[0], false ), 'created' => false ] );
+			return get_post_meta( $existing[0]->ID, self::UNFINISHED_META, true )
+				? $this->finish( (int) $existing[0]->ID, $request, $owner )
+				: $this->success( [ 'release' => $this->release( $existing[0], false ), 'created' => false ] );
 		}
 		$id = wp_insert_post( [
 			'post_type' => 'post',
-			'post_status' => 'pending',
+			'post_status' => 'draft',
 			'post_title' => $title,
 			'post_content' => $html,
 			'post_excerpt' => sanitize_textarea_field( (string) $request->get_param( 'excerpt' ) ),
 			'post_author' => (int) $owner->ID,
-			'meta_input' => [ self::SOURCE_META => $source, 'submitted_by' => (int) $owner->ID ],
+			'meta_input' => [ self::SOURCE_META => $source, 'submitted_by' => (int) $owner->ID, self::UNFINISHED_META => '1' ],
 		], true );
 		if ( is_wp_error( $id ) ) {
 			return $this->refusal( 'not_saved', $id->get_error_message(), 422 );
 		}
-		$image = $this->attach_image( (int) $id, esc_url_raw( (string) $request->get_param( 'image_url' ) ), $title );
-		Activity::add( 'Release handed in through the approval calls.', 'success', [ 'post_id' => (int) $id, 'user_id' => (int) $owner->ID, 'source' => $source, 'image' => $image ], 'approvals' );
+
+		return $this->finish( (int) $id, $request, $owner );
+	}
+
+	/** Fills in a handed-in release's own fields and picture, then marks it waiting for review. */
+	private function finish( int $id, \WP_REST_Request $request, \WP_User $owner ): \WP_REST_Response {
+		update_post_meta( $id, 'press_release_date', sanitize_text_field( (string) $request->get_param( 'release_date' ) ) );
+		update_post_meta( $id, 'press_release_location', sanitize_text_field( (string) $request->get_param( 'location' ) ) );
+		$category = CustomerTermLimits::release_category();
+		if ( $category ) {
+			wp_set_post_categories( $id, [ (int) $category->term_id ] );
+		}
+		$image = has_post_thumbnail( $id ) ? 'attached' : $this->attach_image( $id, esc_url_raw( (string) $request->get_param( 'image_url' ) ), get_the_title( $id ) );
+		// Summary: marks the release waiting for review only once its fields and picture are saved, and reads the status back.
+		// Issue: it was saved as waiting before its picture; the site turns any waiting release without a featured
+		// image into a draft, so nobody was told about it while the caller was told it was waiting.
+		// Solution: save as draft, attach, then change the status and trust only what the site stored. Test: release-approvals-wp.php.
+		$result = wp_update_post( [ 'ID' => $id, 'post_status' => 'pending' ], true );
+		clean_post_cache( $id );
+		if ( is_wp_error( $result ) || 'pending' !== get_post_status( $id ) ) {
+			$reason = is_wp_error( $result ) ? $result->get_error_message() : ( has_post_thumbnail( $id ) ? 'The site kept it as a draft.' : 'It needs a picture; the picture was: ' . $image . '.' );
+			Activity::add( 'A handed-in release could not be marked waiting for review.', 'error', [ 'post_id' => $id, 'reason' => $reason ], 'approvals' );
+
+			return $this->refusal( 'not_waiting_yet', 'The release was saved as a draft but is not waiting for review. ' . $reason, 422 );
+		}
+		delete_post_meta( $id, self::UNFINISHED_META );
+		Activity::add( 'Release handed in through the approval calls.', 'success', [ 'post_id' => $id, 'user_id' => (int) $owner->ID, 'image' => $image ], 'approvals' );
 
 		return $this->success( [ 'release' => $this->release( get_post( $id ), false ), 'created' => true, 'image' => $image ] );
 	}
@@ -166,11 +200,27 @@ final class ReleaseApprovalApi implements Module {
 			return $this->refusal( 'not_waiting', 'This release is not waiting for review; it is "' . $found->post_status . '".', 409 );
 		}
 		$actor = $this->actor( $request );
+		if ( ! $this->policy->can_publish( (int) $actor->ID ) ) {
+			return $this->refusal( 'approval_not_allowed', 'This account cannot publish releases. An administrator approves it.', 403 );
+		}
 		// The site's own rules for a publish (outlets, notices, owner checks) read the current user.
 		wp_set_current_user( (int) $actor->ID );
 		$result = wp_update_post( [ 'ID' => $found->ID, 'post_status' => 'publish' ], true );
 		if ( is_wp_error( $result ) ) {
 			return $this->refusal( 'not_approved', $result->get_error_message(), 422 );
+		}
+		// Summary: says "approved" only when the site really published the release.
+		// Issue: the site's own rules (a missing picture, a customer's rights) can keep a release unpublished without
+		// an error, and the caller was told it was approved.
+		// Solution: read the stored status back; nothing else tells the two apart. Test: release-approvals-wp.php.
+		clean_post_cache( $found->ID );
+		if ( 'publish' !== get_post_status( $found->ID ) ) {
+			$kept = (string) get_post_status( $found->ID );
+			if ( 'pending' !== $kept ) {
+				wp_update_post( [ 'ID' => $found->ID, 'post_status' => 'pending' ] );
+			}
+
+			return $this->refusal( 'not_approved', has_post_thumbnail( $found->ID ) ? 'The site did not publish the release.' : 'The release needs a featured image before it can be published.', 422 );
 		}
 		delete_post_meta( $found->ID, self::NOTE_META );
 		Activity::add( 'Release approved through the approval calls.', 'success', [ 'post_id' => $found->ID, 'user_id' => (int) $actor->ID ], 'approvals' );
@@ -253,6 +303,8 @@ final class ReleaseApprovalApi implements Module {
 			'excerpt' => wp_trim_words( wp_strip_all_tags( $post->post_content ), 40 ),
 			'image' => (string) get_the_post_thumbnail_url( $post, 'medium_large' ),
 			'url' => 'publish' === $post->post_status ? (string) get_permalink( $post ) : '',
+			'release_date' => (string) get_post_meta( $post->ID, 'press_release_date', true ),
+			'location' => (string) get_post_meta( $post->ID, 'press_release_location', true ),
 			'review_note' => (string) get_post_meta( $post->ID, self::NOTE_META, true ),
 		];
 		if ( $with_text ) {
