@@ -9,6 +9,11 @@ Versioned source-site ownership for Hexa PR Wire customers, publications, releas
 
 ## Features
 
+### Waiting notice names the reviewers (2.29.0)
+- **Does:** the signed notice sent when a release starts waiting also carries `reviewer_emails`, the site's administrators, beside `owner_email`, so the receiving app server knows whom to tell.
+- **Switch:** the Approvals tab: the calls must be on and a notice address saved.
+- **Code:** `src/Workflow/ReleaseApprovalNotice.php`. Test: `wp eval-file tests/release-approvals-wp.php`.
+
 ### Hand in a release for review (2.27.0)
 - **Does:** `POST /wp-json/hprwc/v1/approvals/releases` (`owner_email`, `title`, `content_html`, `excerpt`, `image_url`, `release_date`, `location`, `source_ref`) saves a finished release as waiting for review, owned by that account, with its date, city and featured image. A release the site will not mark waiting (no picture) is answered as an error and stays a draft; sending it again finishes it. The same `source_ref` never makes a second release. Text holding an email address is refused.
 - **Switch:** the same Approvals tab switch and key as the feed.

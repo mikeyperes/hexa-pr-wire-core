@@ -31,6 +31,18 @@ final class ReleaseApprovalNotice implements Module {
 		}
 	}
 
+	/**
+	 * The accounts that review everyone's releases, so the receiver knows whom to tell. They leave the site only in
+	 * the signed notice to the saved https address.
+	 *
+	 * @return list<string>
+	 */
+	private function reviewer_emails(): array {
+		$emails = array_map( 'strtolower', get_users( [ 'role' => 'administrator', 'fields' => 'user_email', 'number' => 100 ] ) );
+
+		return array_values( array_unique( array_filter( $emails ) ) );
+	}
+
 	/** Sends one notice per release that is still waiting. A failure is logged and never breaks the save. */
 	public function send(): void {
 		$url = ReleaseApprovalSettings::notice_url();
@@ -52,6 +64,7 @@ final class ReleaseApprovalNotice implements Module {
 				'release_id' => $id,
 				'title' => wp_strip_all_tags( get_the_title( $post ) ),
 				'owner_email' => $owner ? strtolower( $owner->user_email ) : '',
+				'reviewer_emails' => $this->reviewer_emails(),
 				'site' => home_url( '/' ),
 			] );
 			$time = (string) time();

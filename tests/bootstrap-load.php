@@ -1,6 +1,7 @@
 <?php
 
 define( 'ABSPATH', __DIR__ . '/wordpress-fixture/' );
+define( 'HOUR_IN_SECONDS', 3600 );
 
 $GLOBALS['hprwc_test_hooks'] = [];
 $GLOBALS['hprwc_test_shortcodes'] = [];
@@ -29,6 +30,7 @@ function sanitize_key( mixed $value ): string { return strtolower( preg_replace(
 function sanitize_text_field( mixed $value ): string { return trim( strip_tags( (string) $value ) ); }
 function sanitize_title( mixed $value ): string { return trim( strtolower( preg_replace( '/[^a-z0-9]+/i', '-', (string) $value ) ?: '' ), '-' ); }
 function is_admin(): bool { return false; }
+function is_user_logged_in(): bool { return false; }
 function get_option( string $key, mixed $default = false ): mixed { return $default; }
 function update_option( string $key, mixed $value, bool $autoload = true ): bool { return true; }
 

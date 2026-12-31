@@ -98,6 +98,25 @@ try {
 		$temporary = $found ? (int) $found[0]->ID : 0;
 		$check( 200 === $status && 1 === count( $found ) && 'pending' === get_post_status( $temporary ), 'sent again with a picture, the same release is finished and really waiting' );
 		$check( 'Austin, Texas' === $made['data']['release']['location'] && 'January 1, 2026' === $made['data']['release']['release_date'], 'its date and city are in the release fields' );
+		$notices = [];
+		$catch = static function ( $answer, array $request, string $url ) use ( &$notices ) {
+			if ( 'https://example.com/notice' !== $url ) {
+				return $answer;
+			}
+			$notices[] = $request;
+
+			return [ 'headers' => [], 'body' => '', 'response' => [ 'code' => 204, 'message' => '' ], 'cookies' => [], 'filename' => null ];
+		};
+		add_filter( 'pre_http_request', $catch, 10, 3 );
+		update_option( ReleaseApprovalSettings::NOTICE_URL, 'https://example.com/notice', false );
+		$notice = new HexaPrWire\Core\Workflow\ReleaseApprovalNotice();
+		$notice->remember( 'pending', 'draft', get_post( $temporary ) );
+		$notice->send();
+		update_option( ReleaseApprovalSettings::NOTICE_URL, '', false );
+		remove_filter( 'pre_http_request', $catch, 10 );
+		$told = json_decode( (string) ( $notices[0]['body'] ?? '' ), true );
+		$check( 1 === count( $notices ) && hash_equals( hash_hmac( 'sha256', $notices[0]['headers']['X-Hexa-Timestamp'] . '.' . $notices[0]['body'], $key ), $notices[0]['headers']['X-Hexa-Signature'] ), 'one signed notice says the release is waiting' );
+		$check( in_array( strtolower( $admin->user_email ), $told['reviewer_emails'] ?? [], true ) && ! in_array( strtolower( $limited->user_email ), $told['reviewer_emails'], true ) && strtolower( $limited->user_email ) === $told['owner_email'], 'the notice names the administrators and the owner, and no other customer' );
 		$check( false === $call( 'POST', '/releases', $key, $sent )[1]['data']['created'], 'the same reference makes no second release' );
 		$check( 403 === $call( 'POST', '/releases/' . $temporary . '/approve', $key, [ 'actor_email' => $limited->user_email ] )[0] && 'pending' === get_post_status( $temporary ), 'a customer without publishing rights cannot approve their own release' );
 		$check( 200 === $call( 'POST', '/releases/' . $temporary . '/send-back', $key, [ 'actor_email' => $admin->user_email, 'note' => 'Change the date.' ] )[0] && 'draft' === get_post_status( $temporary ), 'an administrator sends it back with a note' );
