@@ -22,6 +22,7 @@ final class Dashboard implements Module {
 		'publications' => 'Publications',
 		'releases' => 'Releases',
 		'notifications' => 'Notifications',
+		'approvals' => 'Approvals',
 		'editor' => 'Editor Screens',
 		'system' => 'System / Migration',
 	];
@@ -219,6 +220,11 @@ final class Dashboard implements Module {
 		</form>
 		<?php
 		$this->login_link->render_controls();
+	}
+
+	/** The feed of every press release and the approval calls. */
+	private function approvals(): void {
+		( new ReleaseApprovalTab() )->render();
 	}
 
 	private function system(): void {
