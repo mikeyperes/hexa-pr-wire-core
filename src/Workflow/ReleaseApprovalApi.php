@@ -18,6 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class ReleaseApprovalApi implements Module {
 	public const KEY_HEADER = 'x_hexa_key';
 	public const NOTE_META = 'hprwc_review_note';
+	public const SOURCE_META = 'hprwc_source_ref';
 	private const STATUSES = [ 'pending', 'publish', 'future', 'draft' ];
 
 	/** Adds the routes. */
@@ -25,10 +26,11 @@ final class ReleaseApprovalApi implements Module {
 		add_action( 'rest_api_init', [ $this, 'routes' ] );
 	}
 
-	/** The four addresses: the list, one release, approve and send back. */
+	/** The five addresses: the list, hand in a release, one release, approve and send back. */
 	public function routes(): void {
 		$routes = [
 			[ '/approvals/releases', 'GET', 'index' ],
+			[ '/approvals/releases', 'POST', 'create' ],
 			[ '/approvals/releases/(?P<id>\d+)', 'GET', 'show' ],
 			[ '/approvals/releases/(?P<id>\d+)/approve', 'POST', 'approve' ],
 			[ '/approvals/releases/(?P<id>\d+)/send-back', 'POST', 'send_back' ],
@@ -87,6 +89,64 @@ final class ReleaseApprovalApi implements Module {
 			'counts' => $counts,
 			'sees_all' => null === $own,
 		] );
+	}
+
+	/**
+	 * Takes a finished release from the caller and saves it as waiting for review, owned by the named account.
+	 * The same source reference never makes a second release: the first one is answered again.
+	 */
+	public function create( \WP_REST_Request $request ): \WP_REST_Response {
+		$owner = get_user_by( 'email', sanitize_email( (string) $request->get_param( 'owner_email' ) ) );
+		if ( ! $owner instanceof \WP_User ) {
+			return $this->refusal( 'owner_unknown', 'No account on this site has the owner\'s email address.', 404 );
+		}
+		$title = trim( sanitize_text_field( (string) $request->get_param( 'title' ) ) );
+		$html = trim( wp_kses_post( (string) $request->get_param( 'content_html' ) ) );
+		$source = substr( sanitize_text_field( (string) $request->get_param( 'source_ref' ) ), 0, 190 );
+		if ( '' === $title || strlen( wp_strip_all_tags( $html ) ) < 200 || '' === $source ) {
+			return $this->refusal( 'release_incomplete', 'A release needs a title, at least 200 characters of text and a source reference.', 422 );
+		}
+		// A private address must never reach a release, whatever the caller sent.
+		if ( preg_match( '/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i', $title . ' ' . wp_strip_all_tags( $html ) ) && ! $request->get_param( 'allow_contact_email' ) ) {
+			return $this->refusal( 'email_in_release', 'The release text holds an email address. Send it without one.', 422 );
+		}
+		$existing = get_posts( [ 'post_type' => 'post', 'post_status' => 'any', 'meta_key' => self::SOURCE_META, 'meta_value' => $source, 'numberposts' => 1 ] );
+		if ( $existing ) {
+			return $this->success( [ 'release' => $this->release( $existing[0], false ), 'created' => false ] );
+		}
+		$id = wp_insert_post( [
+			'post_type' => 'post',
+			'post_status' => 'pending',
+			'post_title' => $title,
+			'post_content' => $html,
+			'post_excerpt' => sanitize_textarea_field( (string) $request->get_param( 'excerpt' ) ),
+			'post_author' => (int) $owner->ID,
+			'meta_input' => [ self::SOURCE_META => $source, 'submitted_by' => (int) $owner->ID ],
+		], true );
+		if ( is_wp_error( $id ) ) {
+			return $this->refusal( 'not_saved', $id->get_error_message(), 422 );
+		}
+		$image = $this->attach_image( (int) $id, esc_url_raw( (string) $request->get_param( 'image_url' ) ), $title );
+		Activity::add( 'Release handed in through the approval calls.', 'success', [ 'post_id' => (int) $id, 'user_id' => (int) $owner->ID, 'source' => $source, 'image' => $image ], 'approvals' );
+
+		return $this->success( [ 'release' => $this->release( get_post( $id ), false ), 'created' => true, 'image' => $image ] );
+	}
+
+	/** Downloads the release's picture into the media library and sets it as the featured image; says how it went. */
+	private function attach_image( int $post_id, string $url, string $title ): string {
+		if ( '' === $url || 'https' !== wp_parse_url( $url, PHP_URL_SCHEME ) ) {
+			return 'none';
+		}
+		require_once ABSPATH . 'wp-admin/includes/media.php';
+		require_once ABSPATH . 'wp-admin/includes/file.php';
+		require_once ABSPATH . 'wp-admin/includes/image.php';
+		$attachment = media_sideload_image( $url, $post_id, $title, 'id' );
+		if ( is_wp_error( $attachment ) ) {
+			return 'failed: ' . $attachment->get_error_message();
+		}
+		set_post_thumbnail( $post_id, (int) $attachment );
+
+		return 'attached';
 	}
 
 	/** One release with its text. */

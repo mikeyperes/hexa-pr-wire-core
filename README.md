@@ -9,6 +9,11 @@ Versioned source-site ownership for Hexa PR Wire customers, publications, releas
 
 ## Features
 
+### Hand in a release for review (2.27.0)
+- **Does:** `POST /wp-json/hprwc/v1/approvals/releases` (`owner_email`, `title`, `content_html`, `excerpt`, `image_url`, `source_ref`) saves a finished release as waiting for review, owned by that account, with its picture as the featured image. The same `source_ref` never makes a second release. Text holding an email address is refused.
+- **Switch:** the same Approvals tab switch and key as the feed.
+- **Code:** `src/Workflow/ReleaseApprovalApi.php` (`create`). Test: `wp eval-file tests/release-approvals-wp.php`.
+
 ### Press release feed and approval calls (2.26.0)
 - **Does:** A private list of every press release with its status (waiting, published, scheduled, draft), one release with its text, and two calls: approve a waiting release (it is published as the editor's Publish button does) and send it back as a draft with a note that is saved on the release and emailed to its owner. The caller says who is acting by email: an administrator reaches every release, anyone else only their own; someone else's release answers as not found. A signed notice (`X-Hexa-Timestamp`, `X-Hexa-Signature`: HMAC-SHA256 of `<time>.<body>` with the key) goes to the saved notice address the moment a release starts waiting.
 - **Switch:** Hexa PR Wire, Approvals tab. Off by default. The key is made when first enabled, kept in Core's credential store and shown in full once.

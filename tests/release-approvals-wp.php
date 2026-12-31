@@ -61,6 +61,10 @@ try {
 	$check( 409 === $call( 'POST', '/releases/' . $live->ID . '/send-back', $key, [ 'actor_email' => $admin->user_email, 'note' => 'Fix the date.' ] )[0], 'a release that is not waiting cannot be sent back' );
 	$check( 'publish' === get_post_status( $live->ID ), 'the release tried is unchanged' );
 
+	$check( 404 === $call( 'POST', '/releases', $key, [ 'owner_email' => 'nobody@example.com', 'title' => 'T', 'content_html' => str_repeat( 'Text. ', 60 ), 'source_ref' => 'test:1' ] )[0], 'handing in for an unknown owner is refused' );
+	$check( 422 === $call( 'POST', '/releases', $key, [ 'owner_email' => $admin->user_email, 'title' => 'T', 'content_html' => 'short', 'source_ref' => 'test:1' ] )[0], 'handing in a release without enough text is refused' );
+	$check( 422 === $call( 'POST', '/releases', $key, [ 'owner_email' => $admin->user_email, 'title' => 'T', 'content_html' => str_repeat( 'Text. ', 60 ) . ' write to someone@example.com', 'source_ref' => 'test:1' ] )[0], 'handing in a release that holds an email address is refused' );
+
 	if ( $customer ) {
 		$own = ReleaseOwner::post_ids( (int) $customer->ID );
 		[ $status, $mine ] = $call( 'GET', '/releases', $key, [ 'actor_email' => $customer->user_email, 'per_page' => 100 ] );
