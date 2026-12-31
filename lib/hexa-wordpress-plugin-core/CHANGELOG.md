@@ -1,3 +1,68 @@
+## 3.72.0 - 2026-12-31
+
+- Add a loader for public pages (`PublicComponents\Loader`): a thin ring around an optional mark, one line of text, and slow and failed states with a button to try again.
+
+## 3.71.0 - 2026-12-28
+
+- Add password rules with a live checklist and the same check on the server (`StrongPassword`), from js-hexa-package-strong-password 1.1.0. The plugin supplies the markup, the values and the words.
+
+## 3.70.0 - 2026-12-23
+
+- Read selected public documents and notify local consumers about publication, changes and removal.
+- Reserve content type ownership before registration during rolling host upgrades.
+
+## 3.69.2 - 2026-12-01
+
+- Let server-rendered host tabs follow their links and keep AJAX tabs swapping in place.
+
+## 3.69.1 - 2026-12-01
+
+- Keep the sign-in card's title, spacing and links intact inside page-content templates that restyle headings, paragraphs and links.
+
+## 3.69.0 - 2026-12-01
+
+- Add the dark sign-in card and WordPress login screen theme (`LoginScreens`), branded by one saved logo, accent and background.
+
+## 3.68.3 - 2026-12-01
+
+- Support registered HTML sections in editable email templates and show formatted images and Reply-To in Preview.
+- Send rendered HTML with a plain-text alternative that preserves link destinations.
+
+## 3.68.2 - 2026-12-01
+
+- Use a dedicated public WordPress confirmation route on sites that restrict access to wp-admin.
+
+## 3.68.1 - 2026-12-01
+
+- Add repeatable, status-tracked form submissions and moderation receipts.
+- Explain consumed links when a signed action fails and link to its review dashboard.
+
+## 3.68.0 - 2026-12-01
+
+- Add editable email templates with AJAX sample previews and test sends.
+- Add seven-day signed actions with a private, cookie-free POST confirmation and single-use token storage.
+
+## 3.67.7 - 2026-11-29
+
+- Omit empty Elementor shortcode widgets for tags registered by their owning plugins.
+
+## 3.67.6 - 2026-11-29
+
+- Keep source IDs stable when addresses change, bind new and existing posts through one transactional WordPress metadata path, and log each failed or skipped item.
+
+## 3.67.5 - 2026-11-29
+
+- Add a reusable WordPress import engine and local and RSS adapters.
+
+## 3.67.4 - 2026-11-26
+
+- Accept business records with missing or empty optional opening hours.
+
+## 3.67.3 - 2026-11-26
+
+- Add default-off Local Business schema and reusable native fields, including LocalBusiness subtypes, optional price ranges and opening hours on mapped pages.
+- Let a Core relationship field explicitly include all page choices without changing the normal field limit.
+
 ## 3.67.2 - 2026-11-21
 
 - Restore the legacy WordPress REST field property for Core-managed groups with REST exposure enabled.

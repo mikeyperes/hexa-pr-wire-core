@@ -14,6 +14,11 @@ final class PressReleaseContent implements Module {
 		if ( $post_id <= 0 || 'post' !== get_post_type( $post_id ) || ( ! is_singular( 'post' ) && ! is_feed() ) ) {
 			return $content;
 		}
+		return $this->compose( $post_id, $content );
+	}
+
+	/** The release's body with its dateline, contacts and disclaimer; used by the single page, feeds and the submission alert. */
+	public function compose( int $post_id, string $content ): string {
 		$date = trim( (string) get_post_meta( $post_id, 'press_release_date', true ) );
 		$location = trim( (string) get_post_meta( $post_id, 'press_release_location', true ) );
 		if ( '' !== $date && '' !== $location && ! self::opens_with_dateline( $content, $location, $date ) ) {

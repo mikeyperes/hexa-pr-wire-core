@@ -12,15 +12,16 @@ final class NotificationSettings {
 		$stored = get_option( self::OPTION, [] );
 		$defaults = [
 			'pending_subject' => 'Release pending review: {title}',
-			'pending_message' => "A Hexa PR Wire release is ready for review.\n\nTitle: {title}\nCustomer: {full_name}\n\nSyndicated to:\n{publications}\n\nEdit: {edit_url}",
+			'pending_message' => 'A Hexa PR Wire release is ready for review.',
 			'published_subject' => 'Customer release published: {title}',
-			'published_message' => "A Hexa PR Wire customer published a release without review.\n\nTitle: {title}\nCustomer: {full_name}\n\nSyndicated to:\n{publications}\n\nView: {permalink}\nEdit: {edit_url}",
+			'published_message' => 'A Hexa PR Wire customer published a release without review.',
 			'draft_subject' => (string) get_option( 'options_notify_draft_update_subject', '' ) ?: 'Update to your press release: {title}',
 			'draft_message' => (string) get_option( 'options_notify_draft_update_message', '' ) ?: "Hello {first_name},<br><br>Your Hexa PR Wire draft has been updated.<br><br><a href=\"{edit_url}\">Review your draft</a>.",
 			'live_subject' => 'Your Press Release is Live: {title}',
 			'live_message' => "Hello {first_name},<br><br>Your press release has been published on Hexa PR Wire.<br><br>{link_output}",
 			'onboarding_subject' => (string) get_option( 'options_email_subject', '' ) ?: 'Hexa PR Wire: Your submission portal is active',
 			'onboarding_message' => (string) get_option( 'options_welcome_message', '' ) ?: "Hello {first_name},<br><br>Your Hexa PR Wire customer account is ready.<br><br><a href=\"{dashboard_url}\">Open your dashboard</a>.",
+			'login_user_id' => 0,
 			'admin_emails' => implode( "\n", $this->legacy_admin_emails() ),
 		];
 		return array_merge( $defaults, is_array( $stored ) ? $stored : [] );
@@ -34,8 +35,23 @@ final class NotificationSettings {
 		foreach ( [ 'pending_message', 'published_message', 'draft_message', 'live_message', 'onboarding_message' ] as $key ) {
 			$current[ $key ] = wp_kses_post( (string) ( $input[ $key ] ?? $current[ $key ] ) );
 		}
+		if ( isset( $input['login_user_id'] ) ) {
+			$id = absint( $input['login_user_id'] );
+			$current['login_user_id'] = $this->is_administrator( get_userdata( $id ) ) ? $id : 0;
+		}
 		$current['admin_emails'] = implode( "\n", $this->normalize_emails( (string) ( $input['admin_emails'] ?? '' ) ) );
 		update_option( self::OPTION, $current, false );
+	}
+
+	/** The account a login link signs in as, only while it is still an administrator. */
+	public function login_user(): ?\WP_User {
+		$user = get_userdata( (int) $this->all()['login_user_id'] );
+		return $this->is_administrator( $user ) ? $user : null;
+	}
+
+	/** True for an existing account with the administrator role. */
+	private function is_administrator( \WP_User|false $user ): bool {
+		return $user instanceof \WP_User && in_array( 'administrator', (array) $user->roles, true );
 	}
 
 	/** @return string[] */
@@ -47,7 +63,7 @@ final class NotificationSettings {
 		$user ??= get_userdata( \HexaPrWire\Core\Customer\ReleaseOwner::id( $post ) ) ?: null;
 		$values = [
 			'{title}' => get_the_title( $post ),
-			'{publications}' => str_contains( $template, '{publications}' ) ? $this->publications( $post ) : '',
+			'{publications}' => str_contains( $template, '{publications}' ) ? implode( "\n", $this->outlets( $post ) ) : '',
 			'{first_name}' => $user ? (string) $user->first_name : '',
 			'{last_name}' => $user ? (string) $user->last_name : '',
 			'{full_name}' => $user ? (string) $user->display_name : '',
@@ -59,14 +75,15 @@ final class NotificationSettings {
 		return strtr( $template, $values );
 	}
 
-	private function publications( \WP_Post $post ): string {
+	/** Names of the outlets assigned to a release. @return string[] */
+	public function outlets( \WP_Post $post ): array {
 		$selected = wp_get_object_terms( $post->ID, 'publication', [ 'fields' => 'ids' ] );
 		if ( is_wp_error( $selected ) ) {
-			return '';
+			return [];
 		}
 		$selected = array_map( 'absint', $selected );
 		$outlets = array_filter( PublicationPicker::outlets(), static fn( \WP_Term $term ): bool => in_array( (int) $term->term_id, $selected, true ) );
-		return implode( "\n", array_map( static fn( \WP_Term $term ): string => $term->name, $outlets ) );
+		return array_values( array_map( static fn( \WP_Term $term ): string => $term->name, $outlets ) );
 	}
 
 	/** @return string[] */

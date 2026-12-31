@@ -10,6 +10,7 @@ use HexaPrWire\Core\Contracts\Module;
 use HexaPrWire\Core\Migration\StatusReport;
 use HexaPrWire\Core\Support\Activity;
 use HexaPrWire\Core\Workflow\NotificationSettings;
+use HexaPrWire\Core\Workflow\ReleaseLoginLink;
 
 final class Dashboard implements Module {
 	private const PAGE = 'hexa-pr-wire-core';
@@ -27,7 +28,7 @@ final class Dashboard implements Module {
 
 	private TabRegistry $tabs;
 
-	public function __construct( private NotificationSettings $notifications, private StatusReport $status, private EditorScreenCleanup $editor_cleanup, private CustomerTermLimits $term_limits, private PublicationConnections $connections ) {
+	public function __construct( private NotificationSettings $notifications, private StatusReport $status, private EditorScreenCleanup $editor_cleanup, private CustomerTermLimits $term_limits, private PublicationConnections $connections, private ReleaseLoginLink $login_link ) {
 		$this->tabs = new TabRegistry();
 		foreach ( self::TABS as $id => $label ) {
 			$this->tabs->add( new TabDefinition( $id, $label, [ $this, $id ], 'manage_options' ) );
@@ -207,9 +208,17 @@ final class Dashboard implements Module {
 				</fieldset>
 			<?php endforeach; ?>
 			<label><strong>Administrator recipients</strong><textarea class="large-text" rows="4" name="settings[admin_emails]"><?php echo esc_textarea( (string) $config['admin_emails'] ); ?></textarea></label>
+			<p><label><strong>Login link account</strong><br><select name="settings[login_user_id]">
+				<option value="0">None: alerts carry the normal edit link</option>
+				<?php foreach ( get_users( [ 'role' => 'administrator', 'orderby' => 'login' ] ) as $user ) : ?>
+					<option value="<?php echo (int) $user->ID; ?>" <?php selected( (int) $config['login_user_id'], $user->ID ); ?>><?php echo esc_html( $user->user_login . ' (' . $user->user_email . ')' ); ?></option>
+				<?php endforeach; ?>
+			</select></label></p>
+			<p class="description">Submission alerts sent to administrator recipients sign the reader in as this administrator.</p>
 			<?php submit_button( 'Save notification settings' ); ?>
 		</form>
 		<?php
+		$this->login_link->render_controls();
 	}
 
 	private function system(): void {

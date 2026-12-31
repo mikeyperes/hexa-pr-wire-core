@@ -26,6 +26,8 @@ The package version is stored in the root `VERSION` file. Root `bootstrap.php` s
 
 | Folder | Namespace | Purpose |
 | --- | --- | --- |
+| `src/EmailTemplates/` | `Hexa\PluginCore\EmailTemplates` | Editable email templates, scoped placeholders, preview and test sends. |
+| `src/SignedActions/` | `Hexa\PluginCore\SignedActions` | Expiring, record-bound links and POST-only confirmations. |
 | `src/AcfFieldFactory/` | `Hexa\PluginCore\AcfFieldFactory` | Reusable ACF field array factories for host field-group registrations. |
 | `src/ActivityLog/` | `Hexa\PluginCore\ActivityLog` | Activity logs and activity storage adapters. |
 | `src/BrandColors/` | `Hexa\PluginCore\BrandColors` | HWS brand color readers plus safe Elementor color and font-source discovery and resolution. |
@@ -45,6 +47,7 @@ The package version is stored in the root `VERSION` file. Root `bootstrap.php` s
 | `src/FaqSets/` | `Hexa\PluginCore\FaqSets` | FAQ set sanitizing, item normalization, primary-set resolution, safe answer links, FAQPage schema, and reusable list or accordion output. |
 | `src/GettingStartedChecklist/` | `Hexa\PluginCore\GettingStartedChecklist` | Reusable getting-started checklist config, step/subtask definitions, guarded AJAX runner, sequential setup UI, and technical activity logs. |
 | `src/IntegrationTests/` | `Hexa\PluginCore\IntegrationTests` | Core/host release assertions, deterministic runner, protected HTML/JSON endpoint, and detailed pass/fail report UI. |
+| `src/LoginScreens/` | `Hexa\PluginCore\LoginScreens` | Dark sign-in card for plugin pages and the WordPress login screen theme. |
 | `src/LogFiles/` | `Hexa\PluginCore\LogFiles` | Error-log sources, readers, classifiers, and reusable viewer panels. |
 | `src/LiteSpeedCache/` | `Hexa\PluginCore\LiteSpeedCache` | Host-declared profiles, generic audit/apply/verify, and the official LiteSpeed Conf adapter. |
 | `src/MediaUploads/` | `Hexa\PluginCore\MediaUploads` | Reusable image validation and guarded WordPress Media Library storage. |
@@ -62,8 +65,9 @@ The package version is stored in the root `VERSION` file. Root `bootstrap.php` s
 | `src/Calendar/` | `Hexa\PluginCore\Calendar` | Lightweight public month-grid calendar profiles, bounded month query, linked items, REST month fragments, shortcode, inline assets, and month-cache invalidation. |
 | `src/Map/` | `Hexa\PluginCore\Map` | Brandable public location maps: host profiles over posts or users, keyless background geocoding with stored coordinates, MapLibre map with clusters, group filter, item cards, shortcode, inline assets, and payload caching. |
 | `src/QueryFilter/` | `Hexa\PluginCore\QueryFilter` | Shared declarative visitor filters (taxonomy, custom field/ACF, date range, callback, extensible types): normalization, parsing, SQL, controls, and URL arguments. |
-| `src/PublicComponents/` | `Hexa\PluginCore\PublicComponents` | Shared public-component profile sanitizers and stores, base-path and URL helpers, shortcode-inert output, and public REST caching. |
+| `src/PublicComponents/` | `Hexa\PluginCore\PublicComponents` | Shared public-component profile sanitizers and stores, base-path and URL helpers, shortcode-inert output, public REST caching, and the loader for public pages. |
 | `src/SmartSearch/` | `Hexa\PluginCore\SmartSearch` | Smart search/X-Search AJAX endpoints and reusable typeahead renderers. |
+| `src/StrongPassword/` | `Hexa\PluginCore\StrongPassword` | Password rules per screen, the server check and the live checklist script, from one tagged library. |
 | `src/SystemChecks/` | `Hexa\PluginCore\SystemChecks` | Grouped readiness, launch, schema, and environment checklist renderers. |
 | `src/SystemEnvironment/` | `Hexa\PluginCore\SystemEnvironment` | Safe constants, INI, shell wrappers, size parsing, CPU/memory detection, and byte formatting. |
 | `src/Taxonomies/` | `Hexa\PluginCore\Taxonomies` | Reusable taxonomy definitions, callback-backed registration, and reference UI. |

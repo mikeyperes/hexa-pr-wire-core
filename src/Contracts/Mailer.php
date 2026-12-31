@@ -10,6 +10,7 @@ interface Mailer {
 	 *
 	 * @param string[]|MailRecipients $recipients
 	 * @param string[] $bcc Raw BCC addresses when the recipients are passed as an array.
+	 * @param bool $signature Whether the site's email signature follows the message.
 	 */
-	public function send( array|MailRecipients $recipients, string $subject, string $message, array $bcc = [] ): bool;
+	public function send( array|MailRecipients $recipients, string $subject, string $message, array $bcc = [], bool $signature = true ): bool;
 }

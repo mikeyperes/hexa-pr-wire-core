@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.25.0 - 2026-12-31
+
+- Submission alerts show the whole release in Publish's approval-email layout: intro, customer, outlets and status, the button, title, featured photo, article with dateline, contacts and disclaimer, and the button again.
+- Administrator recipients each get their own copy with a login link that works for 48 hours; customers' copies carry no login link. The login account is chosen on the Notifications tab, and all links can be cancelled there.
+- Alerts are sent after the request has finished saving, one per recipient, without the email signature.
+- The two default alert messages are now one sentence.
+- Bundles Hexa WP Core 3.72.0.
+
 ## 2.24.10 - 2026-11-25
 
 - Shows BCC addresses in Customer Notifications and shows To and BCC counts and addresses after both notification actions.

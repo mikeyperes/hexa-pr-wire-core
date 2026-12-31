@@ -13,10 +13,80 @@
 - Image zoom viewer: `docs/image-zoom.md`
 - Item links and lightbox: `docs/item-link.md`
 - Relative time: `docs/relative-time.md`
+- Loader for public pages: `docs/loader.md`
+- Dark sign-in card and login screen: `docs/login-screens.md`
 - Admin cards, buttons, pills, collapsibles: `docs/ui.md`
 - Task runner dashboard: `docs/task-runner.md`
 
 ## Features
+
+### Knowledge sources
+- **Does:** Lists explicitly selected public documents and reports publish, change and delete events to local subscribers.
+- **Use:** Register the KnowledgeSources module, then call `KnowledgeSources::sources()`, `::items($type, $page, $size)` or `::document($post)`. See [consumer contract](docs/knowledge-sources.md).
+- **Extend:** `hexa_knowledge_sources` supplies allowed types and IDs. `hexa_knowledge_source_changed` delivers the event, ID, type and document or null.
+- **Code:** `src/KnowledgeSources/KnowledgeSources.php`
+
+### Content type ownership
+- **Does:** Prevents a legacy registrar from overriding a disabled or enabled definition.
+- **Use:** Call `ContentTypeRegistry::claim($definition)` before init. A fallback checks `ContentTypeRegistry::claimed($key)` at init before its own registration.
+- **Code:** `src/ContentTypes/ContentTypeRegistry.php`
+
+### Host tab navigation
+- **Does:** Uses normal links and browser history for server-rendered tabs, or swaps the panel in place when the host supplies an AJAX action.
+- **Code:** `src/WpAdminTabs/HostTabsRenderer.php`. Run `node tests/host-tabs-navigation.js` to check both modes.
+
+Email templates support editable HTML sections, sample previews with rendered headers, and plain-text MIME alternatives.
+
+### Dark sign-in screens
+- **Does:** one dark, layered sign-in look (centered card, accent glow, styled fields, tinted errors) for WordPress's own login screen and any plugin's sign-in page, branded by one saved logo, accent and background.
+- **Use:** `LoginCard::html( [ 'title', 'subtitle', 'notices', 'form', 'footer' ] )` on a page; `( new WpLoginScreen( LoginTheme::saved() ) )->register()` for wp-login.php; `LoginTheme::save()` stores the brand.
+- **Code:** `src/LoginScreens/` (docs: `docs/login-screens.md`)
+
+### Strong password
+- **Does:** one set of password rules for a screen, with a checklist that ticks while the person types and the same check on the server. It prints no HTML: the plugin prints its own list and Core sets each rule's state. The rules and the check are an unedited release of [js-hexa-package-strong-password](https://github.com/mikeyperes/js-hexa-package-strong-password).
+- **Use:** define the rules, load the script and print a list in your own markup:
+
+  ```php
+  use Hexa\PluginCore\StrongPassword\{PasswordRules, PasswordScript};
+
+  $rules = new PasswordRules( [ 'min' => 12 ] );                                         // the same object for the page and the server
+  wp_enqueue_script( 'my-screen', $url, [ PasswordScript::register() ], $version, true );
+  $problems = $rules->problems( $password );                                             // on save: [] means it may be used
+  ```
+
+  ```php
+  <input type="password" id="my-password" name="password">
+  <ul data-password-for="my-password" data-password-rules="<?php echo esc_attr( $rules->json() ); ?>">
+  <?php foreach ( $rules->labels() as $id => $words ) : ?>
+      <li data-password-rule="<?php echo esc_attr( $id ); ?>"><?php echo esc_html( $words ); ?></li>
+  <?php endforeach; ?>
+  </ul>
+  ```
+
+  Core sets `data-ok="true"` or `"false"` on each row. `HexaWpCoreStrongPassword.of( input ).passes()` asks before sending, and `.generate()` fills in a password that passes.
+- **Extend:** `min`, `max`, `lower`, `upper`, `digit`, `symbol`, `labels` and `forbid` per screen. See [strong password](docs/strong-password.md).
+- **Code:** `src/StrongPassword/`
+
+### Moderated form submissions
+
+- **Does:** Saves repeatable submissions with an idempotency key, pending/approved/denied states, decision receipts, and separate mail delivery tracking.
+- **Use:** Open a collection with SubmissionStore::moderated(). The host owns validation, presentation, and moderation effects. See [frontend forms](docs/frontend-forms.md).
+- **Code:** src/FrontendForms/ModeratedSubmissions.php.
+
+### Editable email templates
+- **Does:** Saves From, To, Reply-to, Subject, Body, and Signature. The editor previews sample data and sends a test to an editor-controlled destination.
+- **Use:** Register an EmailTemplate with EmailTemplates, then mount EmailTemplateEditor in the host admin tab. See [email templates and signed actions](docs/email-templates-and-signed-actions.md).
+- **Code:** src/EmailTemplates/.
+
+### Signed action links
+- **Does:** Issues a seven-day, record- and action-bound link with a standalone confirmation served on the site's public front end. The action requires a POST, with one atomic token claim.
+- **Use:** Register a SignedActionPage with host-defined actions, then generate each link from its record and action. See [the signed action contract](docs/email-templates-and-signed-actions.md#signed-actions).
+- **Code:** src/SignedActions/.
+
+### Content import
+
+- **Does:** Brings public RSS records into a registered WordPress content type, retaining the permanent source identity and the editor’s field changes.
+- **Use:** Configure an ImportDestination, select a SourceAdapter, and run ImportEngine on a host schedule or manual action. See [content import](docs/import.md).
 
 - Existing post-type settings and rewrite signatures can stay in a feature plugin when a shared provider takes over registration.
 
@@ -140,6 +210,11 @@
 - **Does:** lists a plugin's shortcodes in admin with description, live output, examples with every parameter and a test run.
 - **Use:** `ShortcodeRegistry::add()` with `ShortcodeDefinition`; `( new ShortcodeDisplayRenderer() )->render( $rows, [ title, description ] )` or `ShortcodeCatalogRenderer`; `ShortcodeTester::prepare()` returns `ShortcodeTestResult`.
 - **Code:** `src/ShortcodeRegistry/` (docs: `docs/shortcodes.md`)
+
+### Empty Elementor shortcode widgets
+- **Does:** omits the widget wrapper when a standalone, opted-in shortcode produces no output.
+- **Use:** `ElementorShortcodeVisibility::omit_empty_widgets_for( [ $tag ] )`.
+- **Code:** `src/ShortcodeRegistry/ElementorShortcodeVisibility.php` ([shortcodes](docs/shortcodes.md)).
 
 ### Shortcode breakdown
 - **Does:** explains one shortcode on a settings screen: the shortcode with a copy button, what it does, any alias tags, every attribute with its default, a plain explanation and its choices, and copyable examples.
@@ -316,6 +391,11 @@
 - **Extend:** `hexa_plugin_core_schema_graph`.
 - **Code:** `src/SchemaTools/` (docs: `docs/schema-tools.md`, `docs/schema-standalone-nodes.md`)
 
+### Local Business schema
+- **Does:** Builds LocalBusiness and its supported Schema.org subtypes with contact details, images, city-only or street addresses, service areas, coordinates, price range, opening hours and profile links.
+- **Use:** Register `LocalBusinessStructure::definition( $records_for_page, $sample )` through `SchemaStructures`. It ships off, accepts a host's WordPress page-to-record mapping, and contributes to the shared `SchemaPage` output. `LocalBusinessFields` supplies the corresponding repeatable editor definitions and converts stored field values. Empty or missing hours are omitted.
+- **Code:** `src/SchemaTools/LocalBusinessStructure.php`, `src/SchemaTools/SchemaNodes.php`, `src/FieldStructures/LocalBusinessFields.php`. See [Local Business structures](docs/schema-structures.md#local-business).
+
 ### Schema structures
 - **Does:** each plugin declares the schema structures it owns (which pages, which types, which modes); every structure ships on in its default mode, Core prints the enabled ones in the page's schema block, keeps each structure's mode, and gives every plugin the same Schema panel with live previews and validator links, plus `wp hexa schema`.
 - **Use:** `SchemaStructures::register( $owner, [ 'plugin' => ..., 'settings_url' => ..., 'structures' => [ [ 'id', 'label', 'where', 'modes', 'default', 'option', 'applies' => fn( SchemaContext $c ): bool, 'build' => fn( SchemaContext $c, string $mode ): array, 'sample' => fn(): ?SchemaContext ] ] ] )`; `SchemaStructuresPanel::render( $owner )` in the plugin's Schema tab; `SchemaStructures::mode()`, `set_mode()`, `nodes()`, `document()`, `preview()`; `SchemaContext::current()`, `for_post()`, `for_front_page()`, `for_archive()`. CLI: `wp hexa schema list|preview|set --owner --id [--mode]`.
@@ -379,6 +459,12 @@
 - **Style:** `--hmap-*` CSS variables, including the base map.
 - **Extend:** `hexa_plugin_core_map_register`.
 - **Code:** `src/Map/` (docs: `docs/map.md`)
+
+### Loader for public pages
+- **Does:** one calm loader for any public page: a thin ring turning around an optional mark such as the company's icon, one line of text, and a "Try again" button when the wait is slow or has failed. Screen readers hear each state, and with reduced motion the ring stands still.
+- **Use:** `Loader::enqueue()`, then `echo Loader::html( [ 'label', 'slow', 'failed', 'retry', 'mark', 'class' ] )`. `Loader::css()` returns the styles for a host that prints its own. The host sets `data-hexa-loader` to `loading`, `slow` or `failed`; Core ships no script for it.
+- **Style:** `--hexa-loader-size`, `--hexa-loader-line`, `--hexa-loader-color`, `--hexa-loader-text`, `--hexa-loader-radius`.
+- **Code:** `src/PublicComponents/Loader.php` (docs: `docs/loader.md`). Test: `php tests/loader.php`.
 
 ### Public components
 - **Does:** shared pieces for public pages: the image zoom viewer (hover preview, full-screen pinch zoom), item links and the in-page lightbox (worded Previous and Next with the item's place, stepping smoothly through the component's items, the open item kept in the address as `?hlb=<post ID>` so a reload reopens it), cache-safe "5 min ago" times, and the profile store and request helpers behind Search, Calendar and Map.

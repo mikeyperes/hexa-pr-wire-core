@@ -14,6 +14,7 @@ final class Activator {
 
 	public static function deactivate(): void {
 		wp_clear_scheduled_hook( 'hprwc_maintenance' );
+		wp_clear_scheduled_hook( 'hprwc_login_link_prune' );
 		flush_rewrite_rules( false );
 	}
 }

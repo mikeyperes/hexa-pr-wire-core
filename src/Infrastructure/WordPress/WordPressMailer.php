@@ -11,8 +11,9 @@ final class WordPressMailer implements Mailer {
 	 *
 	 * @param string[]|MailRecipients $recipients
 	 * @param string[] $bcc Raw BCC addresses when the recipients are passed as an array.
+	 * @param bool $signature Whether the site's email signature follows the message.
 	 */
-	public function send( array|MailRecipients $recipients, string $subject, string $message, array $bcc = [] ): bool {
+	public function send( array|MailRecipients $recipients, string $subject, string $message, array $bcc = [], bool $signature = true ): bool {
 		$addresses = $recipients instanceof MailRecipients ? $recipients : new MailRecipients( $recipients, $bcc );
 		$recipients = $addresses->to();
 		$bcc = $addresses->bcc();
@@ -33,7 +34,7 @@ final class WordPressMailer implements Mailer {
 		if ( is_email( $reply_to ) ) {
 			$headers[] = 'Reply-To: ' . $site_name . ' <' . $reply_to . '>';
 		}
-		$signature = wp_kses_post( (string) get_option( 'options_email_signature', '' ) );
+		$signature = $signature ? wp_kses_post( (string) get_option( 'options_email_signature', '' ) ) : '';
 		$separator = '' !== trim( $signature ) ? '<br><br>' : '';
 		return wp_mail( $recipients, sanitize_text_field( $subject ), wp_kses_post( $message . $separator . $signature ), $headers );
 	}

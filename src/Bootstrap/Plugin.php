@@ -48,6 +48,8 @@ use HexaPrWire\Core\Workflow\DeliveryLinkGenerator;
 use HexaPrWire\Core\Workflow\DeliveryNotifications;
 use HexaPrWire\Core\Workflow\NotificationSettings;
 use HexaPrWire\Core\Workflow\OwnershipService;
+use HexaPrWire\Core\Workflow\ReleaseLoginLink;
+use HexaPrWire\Core\Workflow\SubmissionEmail;
 use HexaPrWire\Core\Workflow\SubmissionNotifications;
 
 final class Plugin {
@@ -82,6 +84,8 @@ final class Plugin {
 		$urls = new PublicationUrl();
 		$notification_settings = new NotificationSettings();
 		$mailer = new WordPressMailer();
+		$login_link = new ReleaseLoginLink( $notification_settings );
+		$press_release = new PressReleaseContent();
 
 		$this->resolver = new PublicationResolver();
 		$this->credentials = new CredentialRepository();
@@ -111,15 +115,16 @@ final class Plugin {
 			->add( $editor_cleanup = new EditorScreenCleanup() )
 			->add( $term_limits = new CustomerTermLimits() )
 			->add( $connections = new \HexaPrWire\Core\Admin\PublicationConnections( $publications, $this->destinations, $outlets, new \HexaPrWire\Core\Syndication\PluginReleases() ) )
-			->add( new Dashboard( $notification_settings, new StatusReport(), $editor_cleanup, $term_limits, $connections ) )
+			->add( new Dashboard( $notification_settings, new StatusReport(), $editor_cleanup, $term_limits, $connections, $login_link ) )
 			->add( new OwnershipService() )
 			->add( new DeliveryLinkGenerator( $publications, $urls ) )
 			->add( new CanonicalService( $publications, $urls ) )
-			->add( new SubmissionNotifications( $notification_settings, $mailer, $policies ) )
+			->add( $login_link )
+			->add( new SubmissionNotifications( $notification_settings, $mailer, $policies, new SubmissionEmail( $press_release, $notification_settings ), $login_link ) )
 			->add( new DeliveryNotifications( $notification_settings, $mailer ) )
 			->add( new FeedRegistry( new FeedRenderer(), $this->credentials ) )
 			->add( new DeletionManifest() )
-			->add( new PressReleaseContent() )
+			->add( $press_release )
 			->add( new SiteSearch() )
 			->add( new PublicationShortcodes( $publications, $urls ) )
 			->add( new ElementorPublicationQuery( $publications, $urls ) )

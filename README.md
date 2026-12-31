@@ -9,6 +9,17 @@ Versioned source-site ownership for Hexa PR Wire customers, publications, releas
 
 ## Features
 
+### Full-release submission alerts
+
+- **Use:** submit a release for review, or publish one as a customer. Administrator recipients and, for published releases, the customer each get an email with the whole release.
+- **Code:** `src/Workflow/SubmissionNotifications.php`, `src/Workflow/SubmissionEmail.php`.
+
+### 48-hour login link
+
+- **Use:** on **Hexa PR Wire → Notifications**, choose the **Login link account** (administrators only). Alerts to administrators then carry a button that signs in and opens the release. **Cancel all login links** stops every active one.
+- **Code:** `src/LoginLinks/`, `src/Workflow/ReleaseLoginLink.php`.
+- **Contract:** [Login links](docs/login-links.md). Bundles Hexa WP Core 3.72.0.
+
 ### Customer Notifications
 - **Does:** The release editor lists customer and BCC addresses. Both notification buttons show the counts and addresses used for the send.
 - **Use:** Open a release and select **Email live links** or **Notify draft update**. BCC uses the notification settings' admin emails and skips addresses already listed as customer recipients.
