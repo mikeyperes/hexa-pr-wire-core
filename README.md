@@ -9,6 +9,25 @@ Versioned source-site ownership for Hexa PR Wire customers, publications, releas
 
 ## Features
 
+### Manage a release from the app, and talk about it (2.30.0)
+
+- **Does:** each release has a private conversation between the administrators and its submitter, plus editorial comments only administrators see, in the release editor and in the phone app. The app can also change the public author (with Hexa PR Wire as the quick choice), choose the outlets, email the client the live links, and force syndicate to one outlet or all. One release comes with every detail: who submitted it, dates, what was paid and for what, outlets with logo and live link, and contacts. A pending release an outlet already published is shown as published.
+- **Switch:** the Approvals tab switch and key. The Conversation box in the editor is always there for administrators and the release's submitter.
+- **Contract:** [Approval calls](docs/approval-calls.md).
+- **Code:** `src/Workflow/ApprovalRoutes.php`, `ReleaseManageApi.php`, `ReleaseRecord.php`, `ReleaseConversation.php`, `src/Admin/ReleaseConversationBox.php`, `src/Syndication/OutletLive.php`, `SyncState.php`. Test: `wp eval-file tests/release-approvals-wp.php`.
+
+### Published releases for everyone, and more about each release (2.30.0)
+
+- **Does:** `GET /wp-json/hprwc/v1/approvals/published?q=&page=&per_page=` and `.../published/<id>` give every published release to an app that shows them to anyone, without payment, owner or review notes. Every release of the private feed now also says its `author`, `categories` and `paid` (the shop order's total, the order portal's amount, "Free", or "No payment recorded"). The payment box in the release editor finds the order the same way.
+- **Switch:** the same Approvals tab switch and key as the feed.
+- **Code:** `src/Workflow/ReleaseApprovalApi.php` (`published`), `src/Customer/ReleasePayment.php`. Test: `wp eval-file tests/release-approvals-wp.php`.
+
+### A person's own profile for the app (2.30.0)
+
+- **Does:** `GET /wp-json/hprwc/v1/approvals/profile?actor_email=` answers with that account's name, first and last name, title, biography, picture and public links, so the Hexa PR Wire app shows the profile kept on this site. It never gives an email address or phone number, nor the WhatsApp and Telegram links.
+- **Switch:** the same Approvals tab switch and key as the feed.
+- **Code:** `src/Customer/AccountProfile.php`, `src/Workflow/ReleaseApprovalApi.php` (`profile`). Test: `wp eval-file tests/release-approvals-wp.php`.
+
 ### Waiting notice names the reviewers (2.29.0)
 - **Does:** the signed notice sent when a release starts waiting also carries `reviewer_emails`, the site's administrators, beside `owner_email`, so the receiving app server knows whom to tell.
 - **Switch:** the Approvals tab: the calls must be on and a notice address saved.

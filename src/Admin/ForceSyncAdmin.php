@@ -8,6 +8,7 @@ use HexaPrWire\Core\ForceSyncService;
 use HexaPrWire\Core\PublicationResolver;
 use HexaPrWire\Core\Syndication\OutletCategories;
 use HexaPrWire\Core\Syndication\OutletPush;
+use HexaPrWire\Core\Syndication\SyncState;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -186,7 +187,7 @@ final class ForceSyncAdmin {
 				'outlet'         => $this->outlet_slug( $target ),
 				'category'       => $this->categories->for_display( $post_id, $this->outlet_slug( $target ), (string) $target['domain'] ),
 				'saved'          => $is_saved,
-				'status'         => $is_saved ? $this->present_status( $result ) : $this->state( 'missing', 'Not created', 'Update the release to send it here.' ),
+				'status'         => $is_saved ? SyncState::of( $result ) : SyncState::state( 'missing', 'Not created', 'Update the release to send it here.' ),
 			];
 		}
 
@@ -220,7 +221,7 @@ final class ForceSyncAdmin {
 		}
 
 		$result = $this->force_sync->run( $post_id, $publication_id, $mode );
-		$status = $this->present_status( $result );
+		$status = SyncState::of( $result );
 		if ( 'unassigned_publication' === ( $result['error_code'] ?? '' ) ) {
 			wp_send_json_error( [ 'status' => $status, 'message' => (string) $result['message'] ], 403 );
 		}
@@ -262,7 +263,7 @@ final class ForceSyncAdmin {
 
 		$status = null;
 		if ( 'publish' === $post->post_status && $this->credentials->exists() ) {
-			$status = $this->present_status( $this->force_sync->run( (int) $post->ID, (int) $target['publication_id'], 'force' ) );
+			$status = SyncState::of( $this->force_sync->run( (int) $post->ID, (int) $target['publication_id'], 'force' ) );
 		}
 
 		wp_send_json_success( [ 'publication_id' => (int) $target['publication_id'], 'category' => $category, 'status' => $status ] );
@@ -302,52 +303,6 @@ final class ForceSyncAdmin {
 			return false;
 		}
 		return $this->is_admin_user() || \HexaPrWire\Core\Customer\ReleaseOwner::id( $post ) === get_current_user_id();
-	}
-
-	/**
-	 * One display state for a stored or fresh Force Sync result.
-	 *
-	 * @param array<string,mixed>|null $result
-	 * @return array{state:string,label:string,detail:string}
-	 */
-	private function present_status( ?array $result ): array {
-		if ( empty( $result ) ) {
-			return $this->state( 'unchecked', 'Not checked', '' );
-		}
-
-		$when = '';
-		if ( ! empty( $result['time_gmt'] ) ) {
-			$time = strtotime( (string) $result['time_gmt'] . ' UTC' );
-			$when = false !== $time ? 'Checked ' . human_time_diff( $time ) . ' ago' : '';
-		}
-		$http = (int) ( $result['public_status'] ?? 0 );
-		// Every checked row shows the outlet server's actual answer to the release URL.
-		$response = $http > 0 ? 'Server response: HTTP ' . $http : 'Server response: none (' . (string) ( $result['message'] ?? 'no answer' ) . ')';
-		$detail = static fn( string ...$parts ): string => implode( ' · ', array_filter( $parts, static fn( string $part ): bool => '' !== $part ) );
-
-		if ( 'post_not_published' === ( $result['error_code'] ?? '' ) ) {
-			return $this->state( 'waiting', 'Waiting', 'Sent once the release is published.' );
-		}
-		if ( ! empty( $result['ok'] ) ) {
-			return $this->state( 'live', 'Live', $detail( $response, $when ) );
-		}
-		if ( isset( $result['endpoint_ok'] ) && empty( $result['endpoint_ok'] ) ) {
-			$endpoint = ! empty( $result['endpoint_http'] ) ? 'Distributor answered HTTP ' . (int) $result['endpoint_http'] : '';
-			return $this->state( 'error', 'Sync failed', $detail( $endpoint, (string) ( $result['message'] ?? '' ), $response, $when ) );
-		}
-		if ( in_array( $http, [ 404, 410 ], true ) ) {
-			return $this->state( 'missing', 'Not created', $detail( $response, $when ) );
-		}
-		if ( 200 === $http && empty( $result['title_found'] ) ) {
-			return $this->state( 'missing', 'Not created', $detail( $response, 'page loads without the release title', $when ) );
-		}
-
-		return $this->state( 'error', 'Error', $detail( $response, $when ) );
-	}
-
-	/** @return array{state:string,label:string,detail:string} */
-	private function state( string $state, string $label, string $detail ): array {
-		return [ 'state' => $state, 'label' => $label, 'detail' => sanitize_text_field( $detail ) ];
 	}
 
 	private function verify_nonce(): void {

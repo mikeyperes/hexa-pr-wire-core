@@ -68,6 +68,9 @@ final class ReleaseStatus implements Module {
 			'h2' => [ 'H2 headings', $s['h2'] ],
 			'h3' => [ 'H3 headings', $s['h3'] ],
 		];
+		foreach ( \HexaPrWire\Core\Syndication\OutletLive::of( $post ) as $live ) {
+			echo '<p><strong>Already published on ' . esc_html( $live['outlet'] ) . ':</strong> <a href="' . esc_url( $live['url'] ) . '" target="_blank" rel="noopener">' . esc_html( $live['url'] ) . '</a></p>';
+		}
 		?>
 		<style>
 			.hprwc-release-status table { border: 0; table-layout: fixed; width: 100%; }
@@ -118,8 +121,7 @@ final class ReleaseStatus implements Module {
 	}
 
 	private function render_payment( \WP_Post $post ): void {
-		$order_id = (int) get_post_meta( $post->ID, 'billing_invoice_id', true );
-		$order = $order_id && function_exists( 'wc_get_order' ) ? wc_get_order( $order_id ) : false;
+		$order = \HexaPrWire\Core\Customer\ReleasePayment::order( (int) $post->ID );
 		if ( ! $order ) {
 			echo '<p class="description">No payment is linked to this release.</p>';
 			$pay = $this->pay_url( $post );

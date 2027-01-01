@@ -50,16 +50,39 @@ try {
 	$check( 403 === $call( 'GET', '/releases', 'wrong', [ 'actor_email' => $admin->user_email ] )[0] && 403 === $call( 'POST', '/releases/1/approve', '', [] )[0], 'a wrong or missing key is refused on every address' );
 	$check( 404 === $call( 'GET', '/releases', $key, [ 'actor_email' => 'nobody@example.com' ] )[0], 'an unknown person gets nothing' );
 
+	$check( 403 === $call( 'GET', '/profile', 'wrong', [ 'actor_email' => $admin->user_email ] )[0], 'a profile needs the key' );
+	$check( 404 === $call( 'GET', '/profile', $key, [ 'actor_email' => 'nobody@example.com' ] )[0], 'an unknown person has no profile' );
+	[ $status, $own_profile ] = $call( 'GET', '/profile', $key, [ 'actor_email' => $admin->user_email ] );
+	$check( 200 === $status && $admin->display_name === $own_profile['data']['profile']['name'] && ! str_contains( (string) wp_json_encode( $own_profile ), $admin->user_email ), 'a person gets their own profile, without an email address' );
+	$check( [] === array_diff( array_keys( $own_profile['data']['profile']['links'] ), \HexaPrWire\Core\Customer\AccountProfile::LINKS ), 'only public kinds of links are given' );
+
 	[ $status, $all ] = $call( 'GET', '/releases', $key, [ 'actor_email' => $admin->user_email, 'per_page' => 5 ] );
 	$check( 200 === $status && true === $all['data']['sees_all'] && count( $all['data']['releases'] ) > 0, 'an administrator sees every release (' . ( $all['data']['total'] ?? 0 ) . ')' );
-	$check( (int) wp_count_posts( 'post' )->pending === (int) ( $all['data']['counts']['pending'] ?? -1 ), 'the waiting count matches the site (' . ( $all['data']['counts']['pending'] ?? '?' ) . ')' );
+	$check( (int) wp_count_posts( 'post' )->pending - count( HexaPrWire\Core\Syndication\OutletLive::ids() ) === (int) ( $all['data']['counts']['pending'] ?? -1 ), 'the waiting count is the site\'s without those an outlet already published (' . ( $all['data']['counts']['pending'] ?? '?' ) . ')' );
 	[ , $waiting ] = $call( 'GET', '/releases', $key, [ 'actor_email' => $admin->user_email, 'status' => 'pending', 'per_page' => 100 ] );
 	$check( [] === array_filter( $waiting['data']['releases'], static fn ( array $row ): bool => 'pending' !== $row['status'] ), 'the status filter gives only that status' );
 	$check( ! str_contains( (string) wp_json_encode( $all ), '@' ), 'no email address is in the list' );
 
+	$row = $all['data']['releases'][0];
+	$check( '' !== $row['author'] && '' !== $row['paid'] && is_array( $row['categories'] ) && array_key_exists( 'image', $row ), 'a release says its author, category, picture and what was paid' );
+	$check( 403 === $call( 'GET', '/published', 'wrong' )[0], 'the published list needs the key' );
+	[ $status, $public ] = $call( 'GET', '/published', $key, [ 'per_page' => 100 ] );
+	$check( 200 === $status && (int) wp_count_posts( 'post' )->publish === $public['data']['total'] && [ 'publish' ] === array_values( array_unique( array_column( $public['data']['releases'], 'status' ) ) ), 'the published list holds every published release and no other (' . ( $public['data']['total'] ?? '?' ) . ')' );
+	$check( [] === array_intersect( [ 'owner', 'submitted_by', 'submitted_at', 'paid', 'payment', 'review_note', 'messages' ], array_keys( $public['data']['releases'][0] + $call( 'GET', '/published/' . $public['data']['releases'][0]['id'], $key )[1]['data']['release'] ) ), 'the published list says nothing about payment, owner or review' );
+	$check( 404 === $call( 'GET', '/published/' . $waiting['data']['releases'][0]['id'], $key )[0], 'a waiting release cannot be read as a published one' );
+
 	$live = get_posts( [ 'post_type' => 'post', 'post_status' => 'publish', 'numberposts' => 1 ] )[0];
 	[ $status, $one ] = $call( 'GET', '/releases/' . $live->ID, $key, [ 'actor_email' => $admin->user_email ] );
 	$check( 200 === $status && '' !== (string) ( $one['data']['release']['content_html'] ?? '' ), 'one release comes with its text' );
+	$full = $one['data']['release'] ?? [];
+	$check( [] === array_diff( [ 'id', 'submitted_by', 'submitted_at', 'published_at', 'author', 'categories', 'tags', 'paid', 'payment', 'outlets', 'contacts', 'words', 'location', 'release_date', 'site_status', 'messages' ], array_keys( $full ) ) && '' !== $full['submitted_by'] && $full['words'] > 0, 'one release comes with every detail' );
+	$check( [] === array_filter( $full['outlets'], static fn ( array $outlet ): bool => '' === $outlet['name'] || ! str_starts_with( $outlet['logo'], 'https://' ) || ! str_starts_with( $outlet['url'], 'https://' ) ) && count( $full['outlets'] ) > 0, 'each outlet comes with its logo and live address (' . count( $full['outlets'] ) . ')' );
+	$paid_order = get_posts( [ 'post_type' => 'post', 'post_status' => [ 'publish', 'pending', 'draft' ], 'meta_key' => 'billing_invoice_id', 'meta_value_num' => 0, 'meta_compare' => '>', 'numberposts' => 1 ] );
+	if ( $paid_order ) {
+		$payment = $call( 'GET', '/releases/' . $paid_order[0]->ID, $key, [ 'actor_email' => $admin->user_email ] )[1]['data']['release']['payment'];
+		$check( '' !== $payment['order'] && '' !== $payment['state'] && '' !== ( $payment['items'][0]['name'] ?? '' ), 'a paid release says what was bought: ' . wp_json_encode( $payment['items'] ) );
+	}
+	$check( '' !== (string) ( $call( 'GET', '/published/' . $live->ID, $key )[1]['data']['release']['content_html'] ?? '' ), 'a published release comes with its text for anyone' );
 	$check( 409 === $call( 'POST', '/releases/' . $live->ID . '/approve', $key, [ 'actor_email' => $admin->user_email ] )[0], 'a release that is not waiting cannot be approved' );
 	$check( 422 === $call( 'POST', '/releases/' . $live->ID . '/send-back', $key, [ 'actor_email' => $admin->user_email, 'note' => ' ' ] )[0], 'sending back needs a note' );
 	$check( 409 === $call( 'POST', '/releases/' . $live->ID . '/send-back', $key, [ 'actor_email' => $admin->user_email, 'note' => 'Fix the date.' ] )[0], 'a release that is not waiting cannot be sent back' );
@@ -120,6 +143,61 @@ try {
 		$check( false === $call( 'POST', '/releases', $key, $sent )[1]['data']['created'], 'the same reference makes no second release' );
 		$check( 403 === $call( 'POST', '/releases/' . $temporary . '/approve', $key, [ 'actor_email' => $limited->user_email ] )[0] && 'pending' === get_post_status( $temporary ), 'a customer without publishing rights cannot approve their own release' );
 		$check( 200 === $call( 'POST', '/releases/' . $temporary . '/send-back', $key, [ 'actor_email' => $admin->user_email, 'note' => 'Change the date.' ] )[0] && 'draft' === get_post_status( $temporary ), 'an administrator sends it back with a note' );
+		$talk = '/releases/' . $temporary . '/messages';
+		$as = static fn ( WP_User $who, array $more = [] ): array => [ 'actor_email' => $who->user_email ] + $more;
+		$check( 'Change the date.' === ( $call( 'GET', $talk, $key, $as( $limited ) )[1]['data']['messages'][0]['text'] ?? '' ), 'the note opens the conversation' );
+		$said = $call( 'POST', $talk, $key, $as( $limited, [ 'text' => "Done.\nPlease <b>look</b> again." ] ) )[1]['data']['messages'] ?? [];
+		$check( 2 === count( $said ) && "Done.\nPlease look again." === $said[1]['text'] && $said[1]['mine'] && ! $said[1]['reviewer'] && $said[0]['reviewer'] && ! $said[0]['mine'], 'the submitter answers, and each message says whose it is' );
+		$check( 422 === $call( 'POST', $talk, $key, $as( $admin, [ 'text' => '  ' ] ) )[0], 'an empty message is refused' );
+		$editorial = $call( 'POST', $talk, $key, $as( $admin, [ 'text' => 'Only for editors.', 'editorial' => true ] ) )[1]['data']['messages'] ?? [];
+		$check( 3 === count( $editorial ) && $editorial[2]['editorial'] && 2 === count( $call( 'GET', $talk, $key, $as( $limited ) )[1]['data']['messages'] ) && 2 === $call( 'GET', '/releases/' . $temporary, $key, $as( $limited ) )[1]['data']['release']['messages'], 'an editorial comment is seen by administrators and never by the submitter' );
+		$check( 422 === $call( 'POST', $talk, $key, $as( $limited, [ 'text' => 'x', 'editorial' => true ] ) )[0], 'a submitter cannot write an editorial comment' );
+		$stranger = get_users( [ 'role__not_in' => [ 'administrator' ], 'exclude' => [ $limited->ID ], 'number' => 1 ] )[0];
+		$shut = [ [ 'GET', 'messages' ], [ 'POST', 'messages' ], [ 'GET', 'author' ], [ 'POST', 'author' ], [ 'GET', 'outlets' ], [ 'POST', 'outlets' ], [ 'GET', 'links' ], [ 'POST', 'links' ], [ 'POST', 'syndicate' ] ];
+		$check( [] === array_filter( $shut, static fn ( array $one ): bool => 404 !== $call( $one[0], '/releases/' . $temporary . '/' . $one[1], $key, $as( $stranger, [ 'text' => 'x' ] ) )[0] ), 'another customer reaches none of it' );
+		$check( [] === array_filter( [ [ 'GET', 'links' ], [ 'POST', 'links' ], [ 'POST', 'syndicate' ] ], static fn ( array $one ): bool => 403 !== $call( $one[0], '/releases/' . $temporary . '/' . $one[1], $key, $as( $limited ) )[0] ), 'only administrators send links and syndicate' );
+		clean_post_cache( $temporary );
+		$check( 0 === (int) get_post( $temporary )->comment_count && [] === get_comments( [ 'post_id' => $temporary ] ) && [] === get_comments( [ 'post_id' => $temporary, 'status' => 'approve' ] ), 'WordPress itself lists and counts none of it' );
+
+		$notices = [];
+		add_filter( 'pre_http_request', $catch, 10, 3 );
+		update_option( ReleaseApprovalSettings::NOTICE_URL, 'https://example.com/notice', false );
+		// Message notices that the calls above queued are dropped with the address they had: this asks for three of its own.
+		$told_of = new HexaPrWire\Core\Workflow\ReleaseApprovalNotice();
+		$told_of->heard( get_post( $temporary ), $limited );
+		$told_of->heard( get_post( $temporary ), $admin );
+		$told_of->heard( get_post( $temporary ), $admin, true );
+		$told_of->send();
+		update_option( ReleaseApprovalSettings::NOTICE_URL, '', false );
+		remove_filter( 'pre_http_request', $catch, 10 );
+		$to = array_map( static fn ( array $one ): array => json_decode( $one['body'], true )['recipient_emails'], $notices );
+		$check( in_array( strtolower( $admin->user_email ), $to[0], true ) && [ strtolower( $limited->user_email ) ] === $to[1] && ! in_array( strtolower( $limited->user_email ), $to[2] ?? [], true ), 'a message is told to the other side, an editorial one only to other administrators' );
+
+		$house = HexaPrWire\Core\Customer\PublicAuthor::house_id();
+		$text = get_post( $temporary )->post_content;
+		$offered = $call( 'GET', '/releases/' . $temporary . '/author', $key, $as( $limited ) )[1]['data'];
+		$check( [ $house, (int) $limited->ID ] === array_column( $offered['authors'], 'id' ) && ! $offered['can_search'], 'a submitter may choose Hexa PR Wire or themselves' );
+		$check( 200 === $call( 'POST', '/releases/' . $temporary . '/author', $key, $as( $limited, [ 'author_id' => $house ] ) )[0] && $house === (int) get_post( $temporary )->post_author && (int) $limited->ID === ReleaseOwner::id( get_post( $temporary ) ) && $text === get_post( $temporary )->post_content, 'published as Hexa PR Wire: the author changes, the owner and the text do not' );
+		$check( 422 === $call( 'POST', '/releases/' . $temporary . '/author', $key, $as( $limited, [ 'author_id' => $stranger->ID ] ) )[0], 'a submitter cannot publish as someone else' );
+		$check( 200 === $call( 'POST', '/releases/' . $temporary . '/author', $key, $as( $admin, [ 'author_id' => $stranger->ID ] ) )[0] && (int) $stranger->ID === (int) get_post( $temporary )->post_author, 'an administrator can choose any account' );
+		$check( in_array( (int) $stranger->ID, array_column( $call( 'GET', '/releases/' . $temporary . '/author', $key, $as( $admin, [ 'q' => $stranger->display_name ] ) )[1]['data']['authors'], 'id' ), true ), 'an administrator finds an account by name' );
+
+		$choices = $call( 'GET', '/releases/' . $temporary . '/outlets', $key, $as( $admin ) )[1]['data']['outlets'];
+		$pick = array_slice( array_column( $choices, 'id' ), 0, 2 );
+		$saved = $call( 'POST', '/releases/' . $temporary . '/outlets', $key, $as( $admin, [ 'outlet_ids' => $pick ] ) )[1]['data']['outlets'] ?? [];
+		$check( count( $choices ) > 20 && $pick === array_column( array_filter( $saved, static fn ( array $outlet ): bool => $outlet['selected'] ), 'id' ), 'an administrator chooses the outlets (' . count( $choices ) . ' to pick from)' );
+		$check( 422 === $call( 'POST', '/releases/' . $temporary . '/outlets', $key, $as( $admin, [ 'outlet_ids' => [ 999999999 ] ] ) )[0], 'an unknown outlet is refused' );
+		$check( 200 === $call( 'POST', '/releases/' . $temporary . '/outlets', $key, $as( $admin, [ 'outlet_ids' => [] ] ) )[0] && [] === wp_get_object_terms( $temporary, 'publication', [ 'fields' => 'ids' ] ), 'every outlet can be taken out' );
+		$check( 409 === $call( 'POST', '/releases/' . $temporary . '/links', $key, $as( $admin ) )[0] && 409 === $call( 'POST', '/releases/' . $temporary . '/syndicate', $key, $as( $admin ) )[0], 'nothing is sent or syndicated before a release is published' );
+
+		wp_update_post( [ 'ID' => $temporary, 'post_status' => 'pending' ] );
+		$counts = static fn (): array => $call( 'GET', '/releases', $key, $as( $limited ) )[1]['data']['counts'];
+		$listed = static fn ( string $status ): bool => in_array( $temporary, array_column( $call( 'GET', '/releases', $key, $as( $limited, [ 'status' => $status, 'per_page' => 100 ] ) )[1]['data']['releases'], 'id' ), true );
+		$before = $counts();
+		$waited = $listed( 'pending' ) && ! $listed( 'publish' );
+		update_post_meta( $temporary, 'hprwc_live_on', [ [ 'outlet' => 'Example', 'url' => 'https://example.com/a', 'date' => '2026-01-01T00:00:00' ] ] );
+		$after = $counts();
+		$check( $waited && $after['pending'] === $before['pending'] - 1 && $after['publish'] === $before['publish'] + 1 && $listed( 'publish' ) && ! $listed( 'pending' ) && 'pending' === get_post_status( $temporary ), 'a release an outlet already published is listed and counted as published, and its own status stays' );
 		$check( 'Change the date.' === $call( 'GET', '/releases/' . $temporary, $key, [ 'actor_email' => $limited->user_email ] )[1]['data']['release']['review_note'], 'the owner reads the note' );
 	}
 } finally {

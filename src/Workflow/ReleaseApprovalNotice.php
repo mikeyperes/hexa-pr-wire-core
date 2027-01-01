@@ -10,7 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-/** Tells the saved notice address, with a signature, the moment a release starts waiting for review. */
+/** Tells the saved notice address, with a signature, the moment a release starts waiting for review or gets a message. */
 final class ReleaseApprovalNotice implements Module {
 	public const SIGNATURE_HEADER = 'X-Hexa-Signature';
 	public const TIME_HEADER = 'X-Hexa-Timestamp';
@@ -18,9 +18,13 @@ final class ReleaseApprovalNotice implements Module {
 	/** @var array<int,true> Releases that started waiting in this request. */
 	private array $waiting = [];
 
+	/** @var list<array{0:\WP_Post,1:\WP_User,2:bool}> Messages of this request: the release, its writer, whether editorial. */
+	private array $said = [];
+
 	/** Watches status changes and sends after the request's saves are finished. */
 	public function register(): void {
 		add_action( 'transition_post_status', [ $this, 'remember' ], 20, 3 );
+		add_action( ReleaseConversation::SAID, [ $this, 'heard' ], 10, 3 );
 		add_action( 'shutdown', [ $this, 'send' ] );
 	}
 
@@ -29,6 +33,11 @@ final class ReleaseApprovalNotice implements Module {
 		if ( 'post' === $post->post_type && 'pending' === $new_status && 'pending' !== $old_status ) {
 			$this->waiting[ (int) $post->ID ] = true;
 		}
+	}
+
+	/** Remembers a new message. */
+	public function heard( \WP_Post $post, \WP_User $writer, bool $editorial = false ): void {
+		$this->said[] = [ $post, $writer, $editorial ];
 	}
 
 	/**
@@ -43,12 +52,12 @@ final class ReleaseApprovalNotice implements Module {
 		return array_values( array_unique( array_filter( $emails ) ) );
 	}
 
-	/** Sends one notice per release that is still waiting. A failure is logged and never breaks the save. */
+	/** Sends one notice per release that is still waiting and one per message. A failure is logged and never breaks the save. */
 	public function send(): void {
 		$url = ReleaseApprovalSettings::notice_url();
 		$key = ReleaseApprovalSettings::key();
-		$ids = array_keys( $this->waiting );
-		$this->waiting = [];
+		[ $ids, $said ] = [ array_keys( $this->waiting ), $this->said ];
+		[ $this->waiting, $this->said ] = [ [], [] ];
 		if ( ! ReleaseApprovalSettings::enabled() || '' === $url || '' === $key ) {
 			return;
 		}
@@ -59,7 +68,7 @@ final class ReleaseApprovalNotice implements Module {
 				continue;
 			}
 			$owner = get_userdata( ReleaseOwner::id( $post ) );
-			$body = (string) wp_json_encode( [
+			$this->deliver( $url, $key, $id, 'Waiting-release', [
 				'event' => 'release.pending',
 				'release_id' => $id,
 				'title' => wp_strip_all_tags( get_the_title( $post ) ),
@@ -67,20 +76,44 @@ final class ReleaseApprovalNotice implements Module {
 				'reviewer_emails' => $this->reviewer_emails(),
 				'site' => home_url( '/' ),
 			] );
-			$time = (string) time();
-			$answer = wp_remote_post( $url, [
-				'timeout' => 8,
-				'headers' => [
-					'Content-Type' => 'application/json',
-					self::TIME_HEADER => $time,
-					// The receiver recomputes this from the time and the exact body, so neither can be changed or replayed later.
-					self::SIGNATURE_HEADER => hash_hmac( 'sha256', $time . '.' . $body, $key ),
-				],
-				'body' => $body,
-			] );
-			$code = is_wp_error( $answer ) ? 0 : (int) wp_remote_retrieve_response_code( $answer );
-			$sent = $code >= 200 && $code < 300;
-			Activity::add( 'Waiting-release notice ' . ( $sent ? 'sent.' : 'failed.' ), $sent ? 'success' : 'error', [ 'post_id' => $id, 'status' => $code, 'error' => is_wp_error( $answer ) ? $answer->get_error_message() : '' ], 'approvals' );
 		}
+		foreach ( $said as [ $post, $writer, $editorial ] ) {
+			$owner = get_userdata( ReleaseOwner::id( $post ) );
+			$owner_email = $owner ? strtolower( $owner->user_email ) : '';
+			$from = strtolower( $writer->user_email );
+			// A reviewer's message goes to the submitter; the submitter's and every editorial one go to the reviewers. Nobody is told of their own.
+			$to = $editorial || $from === $owner_email ? $this->reviewer_emails() : [ $owner_email ];
+			$to = array_values( array_diff( array_filter( $to ), [ $from ] ) );
+			if ( $to ) {
+				$this->deliver( $url, $key, (int) $post->ID, 'Message', [
+					'event' => 'release.message',
+					'release_id' => (int) $post->ID,
+					'title' => wp_strip_all_tags( get_the_title( $post ) ),
+					'from' => $writer->display_name,
+					'editorial' => $editorial,
+					'recipient_emails' => $to,
+					'site' => home_url( '/' ),
+				] );
+			}
+		}
+	}
+
+	/** Signs one notice, sends it and logs how it went. @param array<string,mixed> $notice */
+	private function deliver( string $url, string $key, int $id, string $what, array $notice ): void {
+		$body = (string) wp_json_encode( $notice );
+		$time = (string) time();
+		$answer = wp_remote_post( $url, [
+			'timeout' => 8,
+			'headers' => [
+				'Content-Type' => 'application/json',
+				self::TIME_HEADER => $time,
+				// The receiver recomputes this from the time and the exact body, so neither can be changed or replayed later.
+				self::SIGNATURE_HEADER => hash_hmac( 'sha256', $time . '.' . $body, $key ),
+			],
+			'body' => $body,
+		] );
+		$code = is_wp_error( $answer ) ? 0 : (int) wp_remote_retrieve_response_code( $answer );
+		$sent = $code >= 200 && $code < 300;
+		Activity::add( $what . ' notice ' . ( $sent ? 'sent.' : 'failed.' ), $sent ? 'success' : 'error', [ 'post_id' => $id, 'status' => $code, 'error' => is_wp_error( $answer ) ? $answer->get_error_message() : '' ], 'approvals' );
 	}
 }

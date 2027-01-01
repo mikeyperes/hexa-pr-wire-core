@@ -5,6 +5,7 @@ namespace HexaPrWire\Core\Workflow;
 use Hexa\PluginCore\WpAdminAjax\AjaxGuard;
 use HexaPrWire\Core\Contracts\Mailer;
 use HexaPrWire\Core\Contracts\Module;
+use HexaPrWire\Core\Customer\ReleaseOwner;
 use HexaPrWire\Core\Support\Activity;
 use HexaPrWire\Core\Support\MailRecipients;
 
@@ -38,8 +39,7 @@ final class DeliveryNotifications implements Module {
 	}
 
 	public function render( \WP_Post $post ): void {
-		$user_id = (int) ( get_post_meta( $post->ID, 'submitted_by', true ) ?: $post->post_author );
-		$addresses = new MailRecipients( $this->user_emails( $user_id ), $this->settings->admin_emails() );
+		$addresses = $this->recipients( $post );
 		$recipients = $addresses->to();
 		$bcc = $addresses->bcc();
 		?>
@@ -71,30 +71,41 @@ final class DeliveryNotifications implements Module {
 		if ( ! $post instanceof \WP_Post || 'post' !== $post->post_type ) {
 			wp_send_json_error( [ 'code' => 'invalid_post', 'message' => 'Release not found.' ], 404 );
 		}
-		$user_id = (int) ( get_post_meta( $post_id, 'submitted_by', true ) ?: $post->post_author );
-		$user = get_userdata( $user_id );
-		$recipients = $this->user_emails( $user_id );
+		$result = $this->deliver( $type, $post );
+		if ( ! $result['sent'] ) {
+			wp_send_json_error( [ 'code' => 'mail_failed', 'message' => 'WordPress could not send the message.' ], 502 );
+		}
+		$status = sprintf( 'Sent to %d recipient(s): %s + %d BCC', count( $result['to'] ), implode( ', ', $result['to'] ), count( $result['bcc'] ) );
+		if ( $result['bcc'] ) {
+			$status .= ': ' . implode( ', ', $result['bcc'] );
+		}
+		wp_send_json_success( [ 'message' => $status ] );
+	}
+
+	/** Who the client's emails about a release go to. */
+	public function recipients( \WP_Post $post ): MailRecipients {
+		return new MailRecipients( $this->user_emails( ReleaseOwner::id( $post ) ), $this->settings->admin_emails() );
+	}
+
+	/**
+	 * Sends the client the live links ("live") or the draft update ("draft"). The editor's buttons and the phone app
+	 * both use this.
+	 *
+	 * @return array{sent:bool,to:string[],bcc:string[]}
+	 */
+	public function deliver( string $type, \WP_Post $post ): array {
+		$user = get_userdata( ReleaseOwner::id( $post ) );
 		$config = $this->settings->all();
-		$subject_key = 'live' === $type ? 'live_subject' : 'draft_subject';
-		$message_key = 'live' === $type ? 'live_message' : 'draft_message';
-		$subject = $this->settings->interpolate( (string) $config[ $subject_key ], $post, $user ?: null );
-		$message = $this->settings->interpolate( (string) $config[ $message_key ], $post, $user ?: null );
+		$subject = $this->settings->interpolate( (string) $config[ 'live' === $type ? 'live_subject' : 'draft_subject' ], $post, $user ?: null );
+		$message = $this->settings->interpolate( (string) $config[ 'live' === $type ? 'live_message' : 'draft_message' ], $post, $user ?: null );
 		// Bug: the send confirmation omitted hidden copies and counted addresses before normalization.
 		// Fix: use the resolved addresses for both sending and the confirmation.
 		// Why this way: using one list prevents the confirmation from drifting from the mail headers.
-		$addresses = new MailRecipients( $recipients, $this->settings->admin_emails() );
+		$addresses = $this->recipients( $post );
 		$sent = $this->mailer->send( $addresses, $subject, $message );
-		Activity::add( ucfirst( $type ) . '-release notification ' . ( $sent ? 'sent.' : 'failed.' ), $sent ? 'success' : 'error', [ 'post_id' => $post_id, 'recipient_count' => count( $recipients ) ], 'notifications' );
-		if ( ! $sent ) {
-			wp_send_json_error( [ 'code' => 'mail_failed', 'message' => 'WordPress could not send the message.' ], 502 );
-		}
-		$to = $addresses->to();
-		$bcc = $addresses->bcc();
-		$status = sprintf( 'Sent to %d recipient(s): %s + %d BCC', count( $to ), implode( ', ', $to ), count( $bcc ) );
-		if ( $bcc ) {
-			$status .= ': ' . implode( ', ', $bcc );
-		}
-		wp_send_json_success( [ 'message' => $status ] );
+		Activity::add( ucfirst( $type ) . '-release notification ' . ( $sent ? 'sent.' : 'failed.' ), $sent ? 'success' : 'error', [ 'post_id' => (int) $post->ID, 'recipient_count' => count( $addresses->to() ) ], 'notifications' );
+
+		return [ 'sent' => (bool) $sent, 'to' => $addresses->to(), 'bcc' => $addresses->bcc() ];
 	}
 
 	/** @return string[] */

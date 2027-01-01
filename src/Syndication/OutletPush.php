@@ -21,6 +21,7 @@ use HexaPrWire\Core\Support\Activity;
 final class OutletPush implements Module {
 	public const PUSH_HOOK = 'hprwc_push_release';
 	public const DELETE_HOOK = 'hprwc_push_deletion';
+	public const FORCE_HOOK = 'hprwc_force_outlet';
 
 	public function __construct(
 		private PublicationResolver $resolver,
@@ -36,6 +37,7 @@ final class OutletPush implements Module {
 	public function register(): void {
 		add_action( 'wp_after_insert_post', [ $this, 'after_save' ], 20, 4 );
 		add_action( self::PUSH_HOOK, [ $this, 'push' ] );
+		add_action( self::FORCE_HOOK, [ $this, 'force_one' ], 10, 2 );
 		add_action( 'wp_trash_post', [ $this, 'before_removal' ] );
 		add_action( 'before_delete_post', [ $this, 'before_removal' ] );
 		add_action( 'untrashed_post', [ DeletionLedger::class, 'forget' ] );
@@ -54,6 +56,35 @@ final class OutletPush implements Module {
 				wp_clear_scheduled_hook( self::PUSH_HOOK, [ $post_id ] );
 			} );
 		}
+	}
+
+	/** Sends a published release again, to one outlet or (with 0) to every selected one, once the current answer is sent. */
+	public function force( int $post_id, int $publication_id = 0 ): void {
+		if ( 0 === $publication_id ) {
+			self::schedule( self::PUSH_HOOK, $post_id, 120 );
+			$this->defer( 'push:' . $post_id, function () use ( $post_id ): void {
+				$this->push( $post_id );
+				wp_clear_scheduled_hook( self::PUSH_HOOK, [ $post_id ] );
+			} );
+			return;
+		}
+		if ( ! wp_next_scheduled( self::FORCE_HOOK, [ $post_id, $publication_id ] ) ) {
+			wp_schedule_single_event( time() + 120, self::FORCE_HOOK, [ $post_id, $publication_id ] );
+		}
+		$this->defer( 'force:' . $post_id . ':' . $publication_id, function () use ( $post_id, $publication_id ): void {
+			$this->force_one( $post_id, $publication_id );
+			wp_clear_scheduled_hook( self::FORCE_HOOK, [ $post_id, $publication_id ] );
+		} );
+	}
+
+	/** Runs the working Force Sync for one outlet; it keeps its own result and log. */
+	public function force_one( int $post_id, int $publication_id ): void {
+		$this->force_sync->run( $post_id, $publication_id, 'force' );
+	}
+
+	/** Whether a release is being sent to an outlet right now. */
+	public static function sending( int $post_id, int $publication_id ): bool {
+		return false !== wp_next_scheduled( self::PUSH_HOOK, [ $post_id ] ) || false !== wp_next_scheduled( self::FORCE_HOOK, [ $post_id, $publication_id ] );
 	}
 
 	public function push( int $post_id ): void {

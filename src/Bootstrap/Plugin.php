@@ -93,6 +93,10 @@ final class Plugin {
 		$this->force_sync = new ForceSyncService( $this->resolver, $this->credentials, $this->destinations );
 		$outlets = new \HexaPrWire\Core\Syndication\OutletClient( $this->credentials, $this->resolver, $this->destinations );
 
+		$delivery = new DeliveryNotifications( $notification_settings, $mailer );
+		$push = new \HexaPrWire\Core\Syndication\OutletPush( $this->resolver, $this->destinations, $this->force_sync, $outlets );
+		$record = new \HexaPrWire\Core\Workflow\ReleaseRecord( $publications );
+
 		$modules
 				->add( new RoleLifecycle() )
 				->add( new Commands() )
@@ -109,9 +113,12 @@ final class Plugin {
 				->add( new ReleaseStatus() )
 				->add( new \HexaPrWire\Core\Admin\ReleaseProfiles() )
 				->add( new \HexaPrWire\Core\Integrations\ReleaseProfileApi() )
-				->add( new \HexaPrWire\Core\Workflow\ReleaseApprovalApi( $access ) )
+				->add( new \HexaPrWire\Core\Workflow\ReleaseApprovalApi( $access, $record ) )
+				->add( new \HexaPrWire\Core\Workflow\ReleaseManageApi( $access, $record, $delivery, $push ) )
 				->add( new \HexaPrWire\Core\Workflow\ReleaseApprovalNotice() )
 				->add( new \HexaPrWire\Core\Admin\ReleaseApprovalTab() )
+				->add( new \HexaPrWire\Core\Admin\ReleaseConversationBox() )
+				->add( new \HexaPrWire\Core\Syndication\OutletLive( $publications ) )
 				->add( new \HexaPrWire\Core\Integrations\SmpGoLiveProcessing() )
 				->add( new EditorChecklist() )
 				->add( new EditorStyles() )
@@ -124,7 +131,7 @@ final class Plugin {
 			->add( new CanonicalService( $publications, $urls ) )
 			->add( $login_link )
 			->add( new SubmissionNotifications( $notification_settings, $mailer, $policies, new SubmissionEmail( $press_release, $notification_settings ), $login_link ) )
-			->add( new DeliveryNotifications( $notification_settings, $mailer ) )
+			->add( $delivery )
 			->add( new FeedRegistry( new FeedRenderer(), $this->credentials ) )
 			->add( new DeletionManifest() )
 			->add( $press_release )
@@ -135,7 +142,7 @@ final class Plugin {
 			->add( new BillingPricingBridge( $policies, $access ) )
 			->add( new OnboardingApi( $this->destinations ) )
 			->add( new ForceSyncModule( $this->resolver, $this->credentials, $this->destinations, $this->force_sync ) )
-			->add( new \HexaPrWire\Core\Syndication\OutletPush( $this->resolver, $this->destinations, $this->force_sync, $outlets ) )
+			->add( $push )
 			->add( new \HexaPrWire\Core\Syndication\AuthorProfile( $outlets ) )
 			->add( new \HexaPrWire\Core\Admin\PublicationPicker() )
 			->add( new GitHubPluginUpdater( UpdaterConfig::from_plugin_file(

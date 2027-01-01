@@ -7,6 +7,7 @@ Distribution uses the existing `hprwc-force-sync-admin` handles: `assets/admin.j
 - Home page: no Distribution assets before or after (admin-only enqueue hook).
 - Article: no Distribution assets before or after (admin-only enqueue hook).
 - Feature page: Distribution is available only in the release editor, not on a public feature page.
+- Release editor, 2.30.0: adds `hprwc-conversation` (`assets/admin/conversation.js`) on an existing release only. Home page, articles and the plugin's admin tabs load the same assets as before.
 - Release editor: `hprwc-force-sync-admin` script and style before and after, version changes 2.22.3 to 2.22.5. Other editor handles remain the existing core.css, release-date.js, editor-checklist.js and delivery-notifications.js. No new asset requests are introduced.
 
 ## Verified Profiles query
