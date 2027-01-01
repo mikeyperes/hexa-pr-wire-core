@@ -3,6 +3,7 @@
 namespace HexaPrWire\Core\Admin;
 
 use HexaPrWire\Core\Contracts\Module;
+use HexaPrWire\Core\Customer\PaidOutlets;
 
 /**
  * The outlet picker on the release editor.
@@ -12,6 +13,8 @@ use HexaPrWire\Core\Contracts\Module;
  *   flat list with "Select all".
  * - A single-outlet order is locked to the purchased outlet: no picker, just
  *   the outlet's name (also enforced on save by AccessController).
+ * - Both lists mark the outlets the release's payment names, and count the
+ *   ticked ones outside it.
  */
 final class PublicationPicker implements Module {
 	public const LOCK_META = '_hprwc_locked_publication_term';
@@ -20,6 +23,7 @@ final class PublicationPicker implements Module {
 		add_action( 'add_meta_boxes_post', [ $this, 'boxes' ], 20 );
 		add_action( 'admin_footer-post.php', [ $this, 'admin_tree_script' ] );
 		add_action( 'admin_footer-post-new.php', [ $this, 'admin_tree_script' ] );
+		add_action( 'admin_footer-post.php', [ $this, 'paid_script' ] );
 	}
 
 	public function boxes( \WP_Post $post ): void {
@@ -65,6 +69,33 @@ final class PublicationPicker implements Module {
 		return $outlets;
 	}
 
+	/**
+	 * Marks the paid outlets in whichever list the page shows, says over it what was paid for, and keeps a count of the
+	 * ticked outlets that were not. It stands over WordPress's own list, which has no place for a mark of ours.
+	 */
+	public function paid_script(): void {
+		$post = get_post();
+		if ( ! $post instanceof \WP_Post || 'post' !== $post->post_type || ! current_user_can( 'edit_post', $post->ID ) ) {
+			return;
+		}
+		$facts = [ 'note' => PaidOutlets::note( (int) $post->ID ), 'paid' => PaidOutlets::of( (int) $post->ID ), 'outlets' => array_map( static fn( \WP_Term $term ): int => (int) $term->term_id, self::outlets() ) ];
+		?>
+		<script>(function(f){
+			var list=document.getElementById("publicationchecklist")||document.getElementById("hprwc-outlets");if(!list)return;
+			var top=document.getElementById("taxonomy-publication")||list,note=document.createElement("p"),extra=document.createElement("p");
+			note.className="hprwc-paid-note";note.style.fontWeight="600";note.textContent=f.note;
+			extra.className="hprwc-paid-extra";extra.style.cssText="color:#b32d2e;font-weight:600";extra.setAttribute("role","status");
+			top.parentNode.insertBefore(note,top);top.parentNode.insertBefore(extra,top);
+			var boxes=Array.prototype.filter.call(list.querySelectorAll("input[type=checkbox]"),function(b){return f.outlets.indexOf(Number(b.value))>-1;});
+			boxes.forEach(function(b){if(f.paid.indexOf(Number(b.value))<0)return;var m=document.createElement("strong");m.textContent=" Paid";m.style.cssText="color:#fff;background:#00733b;border-radius:9px;padding:1px 7px;margin-left:6px;font-size:11px";b.parentNode.appendChild(m);});
+			var count=function(){var n=f.paid.length?boxes.filter(function(b){return b.checked&&f.paid.indexOf(Number(b.value))<0;}).length:0;extra.hidden=!n;extra.textContent=n===1?"1 selected outlet was not paid for.":n+" selected outlets were not paid for.";};
+			// After the list's own scripts, which tick a whole group or all at once.
+			document.addEventListener("change",function(){setTimeout(count,0);});count();
+		})(<?php echo wp_json_encode( $facts, JSON_HEX_TAG | JSON_HEX_AMP ); ?>);</script>
+		<?php
+	}
+
+	/** Ticking a group in WordPress's own list ticks its outlets. */
 	public function admin_tree_script(): void {
 		if ( ! current_user_can( 'manage_options' ) || 'post' !== get_post_type() ) {
 			return;

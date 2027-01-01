@@ -4,6 +4,7 @@ namespace HexaPrWire\Core\Workflow;
 
 use HexaPrWire\Core\Admin\PublicationPicker;
 use HexaPrWire\Core\Customer\AccessPolicy;
+use HexaPrWire\Core\Customer\PaidOutlets;
 use HexaPrWire\Core\Customer\PublicAuthor;
 use HexaPrWire\Core\Customer\ReleaseOwner;
 use HexaPrWire\Core\Support\Activity;
@@ -109,11 +110,11 @@ final class ReleaseManageApi extends ApprovalRoutes {
 		return $this->success( [ 'release' => $this->record->row( get_post( $found->ID ), $actor ) ] );
 	}
 
-	/** Every outlet this person may pick for the release, each marked when it is selected. */
+	/** Every outlet this person may pick for the release, each marked when it is selected and when it was paid for. */
 	public function outlets( \WP_REST_Request $request ): \WP_REST_Response {
 		$found = $this->find( $request );
 
-		return $found instanceof \WP_Post ? $this->success( [ 'outlets' => $this->choices( $found, $this->actor( $request ) ), 'locked' => $this->locked( $found, $this->actor( $request ) ) ] ) : $found;
+		return $found instanceof \WP_Post ? $this->success( [ 'outlets' => $this->choices( $found, $this->actor( $request ) ), 'locked' => $this->locked( $found, $this->actor( $request ) ), 'paid_note' => PaidOutlets::note( (int) $found->ID ) ] ) : $found;
 	}
 
 	/** Saves which outlets a release goes to. A published release is then sent to them, as after Update in the editor. */
@@ -148,7 +149,7 @@ final class ReleaseManageApi extends ApprovalRoutes {
 		}
 		Activity::add( 'Outlets changed through the approval calls.', 'success', [ 'post_id' => $found->ID, 'user_id' => (int) $actor->ID, 'outlets' => count( $wanted ) ], 'approvals' );
 
-		return $this->success( [ 'outlets' => $this->choices( get_post( $found->ID ), $actor ), 'locked' => false ] );
+		return $this->success( [ 'outlets' => $this->choices( get_post( $found->ID ), $actor ), 'locked' => false, 'paid_note' => PaidOutlets::note( (int) $found->ID ) ] );
 	}
 
 	/** Who the live links email would go to, and whether it can be sent now. */
@@ -235,14 +236,15 @@ final class ReleaseManageApi extends ApprovalRoutes {
 		return ! $this->sees_all( $actor ) && (int) get_post_meta( $post->ID, PublicationPicker::LOCK_META, true ) > 0;
 	}
 
-	/** The outlets to pick from. @return list<array{id:int,name:string,selected:bool}> */
+	/** The outlets to pick from. @return list<array{id:int,name:string,selected:bool,paid:bool}> */
 	private function choices( \WP_Post $post, \WP_User $actor ): array {
 		$selected = array_map( 'intval', (array) wp_get_object_terms( $post->ID, 'publication', [ 'fields' => 'ids' ] ) );
+		$paid = PaidOutlets::of( (int) $post->ID );
 		$rows = [];
 		foreach ( PublicationPicker::outlets() as $term ) {
 			$id = (int) $term->term_id;
 			if ( $this->sees_all( $actor ) || $this->policy->can_use_publication( (int) $actor->ID, $id ) ) {
-				$rows[] = [ 'id' => $id, 'name' => html_entity_decode( $term->name, ENT_QUOTES | ENT_HTML5, 'UTF-8' ), 'selected' => in_array( $id, $selected, true ) ];
+				$rows[] = [ 'id' => $id, 'name' => html_entity_decode( $term->name, ENT_QUOTES | ENT_HTML5, 'UTF-8' ), 'selected' => in_array( $id, $selected, true ), 'paid' => in_array( $id, $paid, true ) ];
 			}
 		}
 

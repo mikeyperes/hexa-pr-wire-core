@@ -9,6 +9,13 @@ Versioned source-site ownership for Hexa PR Wire customers, publications, releas
 
 ## Features
 
+### The outlets that were paid for (2.33.0)
+
+- **Does:** wherever outlets are chosen, in the release editor and in the phone app, the ones the release's payment names are marked Paid, a sentence says what was paid for, and a count shows how many selected outlets were not. An older order that names no outlet says so and marks none.
+- **Switch:** none.
+- **Contract:** [Approval calls](docs/approval-calls.md) (`paid`, `paid_note`).
+- **Code:** `src/Customer/PaidOutlets.php`, `src/Admin/PublicationPicker.php`. Test: `wp eval-file tests/paid-outlets-wp.php`.
+
 ### Delete a release from the app (2.32.0)
 
 - **Does:** a draft or waiting release can be moved to the WordPress trash from the phone app, by anyone the site itself lets delete it. It can be restored there for 30 days. A release that is published, here or on an outlet, is refused.

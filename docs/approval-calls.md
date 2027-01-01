@@ -19,7 +19,8 @@ that does not exist. A good answer is `{success: true, data}`, a refusal `{succe
 - `GET` and `POST releases/ID/author` (`q`; `author_id`): the public author. Hexa PR Wire or the submitter; an
   administrator can choose any account. "Submitted by" stays.
 - `GET` and `POST releases/ID/outlets` (`outlet_ids`): the outlets it goes to, within those the person may use. A
-  published release is then sent to them.
+  published release is then sent to them. `paid` marks each outlet the release's payment names; `paid_note` is one
+  sentence on what was paid for, or that the order does not say.
 - `GET` and `POST releases/ID/links`, administrators: who gets the live links email; sends it (the editor's "Email live
   links").
 - `POST releases/ID/syndicate` (`outlet_id`), administrators: force syndicate to one outlet, or to all without
