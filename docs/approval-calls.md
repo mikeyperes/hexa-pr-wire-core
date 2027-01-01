@@ -45,7 +45,8 @@ For the release writer, which acts for no person:
 - `POST podcast-writer/ID` (`writer_key`, `notice_url`): the writer took it over; the podcast is then `connected`.
 
 A release handed in with the `source_ref` `podcast:WRITER_KEY:EPISODE` belongs to that podcast. It gets the podcast's
-outlets, and its owner's `approve` only writes `owner_approved_at` down; an administrator's publishes it.
+outlets, and its owner's `approve` only writes `owner_approved_at` down; an administrator's publishes it. `owner_step` says what the person's
+yes means: `confirm` (the owner's first one), `done` (given already), or empty.
 
 ## A release
 

@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /** One release as the approval calls give it. Every field is described in docs/approval-calls.md. */
 final class ReleaseRecord {
 	/** What belongs only to a release's owner and the reviewers. */
-	private const PRIVATE = [ 'owner', 'submitted_by', 'submitted_at', 'paid', 'payment', 'review_note', 'messages', 'site_status', 'podcast', 'owner_approved_at', 'owner_approval_missing' ];
+	private const PRIVATE = [ 'owner', 'submitted_by', 'submitted_at', 'paid', 'payment', 'review_note', 'messages', 'site_status', 'podcast', 'owner_approved_at', 'owner_approval_missing', 'owner_step' ];
 
 	/** Takes the list of outlets. */
 	public function __construct( private PublicationRepository $publications ) {}
@@ -59,6 +59,7 @@ final class ReleaseRecord {
 			'podcast' => (string) ( OwnerApproval::podcast( (int) $post->ID )['name'] ?? '' ),
 			'owner_approved_at' => OwnerApproval::at( (int) $post->ID ),
 			'owner_approval_missing' => OwnerApproval::missing( $post ),
+			'owner_step' => OwnerApproval::step( $post, $reader ),
 		];
 	}
 

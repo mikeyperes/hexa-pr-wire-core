@@ -81,6 +81,13 @@ try {
 	$call( 'POST', '/podcasts/connect', [ 'owner_email' => 'someone-else@example.com' ] + $ask, '' );
 	$check( $email === PodcastRegistry::find( $id )['owner_email'], 'the site cannot change the owner after approval' );
 
+	// Another request adds a podcast straight in the database while this one still remembers the old list.
+	$list = (array) get_option( PodcastRegistry::OPTION, [] );
+	$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->options, [ 'option_value' => serialize( $list + [ 'temporary-other-show' => [ 'id' => 'temporary-other-show', 'state' => 'declined' ] ] ) ], [ 'option_name' => PodcastRegistry::OPTION ] );
+	PodcastRegistry::save( PodcastRegistry::find( $id ) );
+	$check( null !== PodcastRegistry::find( 'temporary-other-show' ), 'a change made meanwhile by another request is kept' );
+	PodcastRegistry::remove( 'temporary-other-show' );
+
 	$rows = array_column( $call( 'GET', '/approvals/podcast-writer' )[1]['data']['podcasts'], null, 'id' );
 	$check( $ask['feed_key'] === $rows[ $id ]['feed_key'] && $email === $rows[ $id ]['owner_email'], 'the release writer gets the feed and its key' );
 	$call( 'POST', "/approvals/podcast-writer/$id", [ 'writer_key' => 'temporary-test-show', 'notice_url' => 'https://writer.example.com/notice' ] );
@@ -94,8 +101,9 @@ try {
 	$check( 1 === count( $told ) && $email === $told[0]['owner_email'] && [] === $told[0]['reviewer_emails'], 'its release is announced to the owner first' );
 	$list = $call( 'GET', '/approvals/releases', [ 'actor_email' => $email ] )[1]['data'];
 	$check( [ $release ] === array_column( $list['releases'], 'id' ) && false === $list['sees_all'] && true === $list['can_approve'], 'the owner sees only their own release and may approve it' );
+	$check( 'confirm' === $list['releases'][0]['owner_step'], 'the owner is told that theirs is the first yes' );
 	$answer = $call( 'POST', "/approvals/releases/$release/approve", [ 'actor_email' => $email ] );
-	$check( 200 === $answer[0] && 'pending' === get_post_status( $release ) && '' !== $answer[1]['data']['release']['owner_approved_at'], 'the owner\'s yes is kept and nothing is published' );
+	$check( 200 === $answer[0] && 'pending' === get_post_status( $release ) && 'done' === $answer[1]['data']['release']['owner_step'], 'the owner\'s yes is kept and nothing is published' );
 	$told = $tell();
 	$check( 1 === count( $told ) && '' === $told[0]['owner_email'] && in_array( strtolower( $admin->user_email ), $told[0]['reviewer_emails'], true ), 'then the administrators are told' );
 	$check( 409 === $call( 'POST', "/approvals/releases/$release/approve", [ 'actor_email' => $email ] )[0] && ! OwnerApproval::missing( get_post( $release ) ), 'the owner approves once' );

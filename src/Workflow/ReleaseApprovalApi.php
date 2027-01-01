@@ -260,14 +260,15 @@ final class ReleaseApprovalApi extends ApprovalRoutes {
 			return $this->refusal( 'not_waiting', 'This release is not waiting for review; it is "' . $found->post_status . '".', 409 );
 		}
 		$actor = $this->actor( $request );
-		if ( ! $this->policy->can_publish( (int) $actor->ID ) && OwnerApproval::missing( $found ) ) {
+		$step = OwnerApproval::step( $found, $actor );
+		if ( 'confirm' === $step ) {
 			// The podcast's owner says yes first; the release keeps waiting, now for Hexa PR Wire.
 			OwnerApproval::give( $found );
 			Activity::add( 'Release approved by the podcast\'s owner.', 'success', [ 'post_id' => $found->ID, 'user_id' => (int) $actor->ID ], 'approvals' );
 
 			return $this->success( [ 'release' => $this->record->row( $found, $actor ) ] );
 		}
-		if ( ! $this->policy->can_publish( (int) $actor->ID ) && '' !== OwnerApproval::at( (int) $found->ID ) ) {
+		if ( 'done' === $step ) {
 			return $this->refusal( 'owner_already_approved', 'You approved this release. Hexa PR Wire reviews it now.', 409 );
 		}
 		if ( ! $this->policy->can_publish( (int) $actor->ID ) ) {

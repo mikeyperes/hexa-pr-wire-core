@@ -92,7 +92,7 @@ final class PodcastRegistry {
 	/** Saves one podcast and gives it back as saved. @param array<string,mixed> $row @return array<string,mixed> */
 	public static function save( array $row ): array {
 		$row = self::shaped( $row );
-		$rows = (array) get_option( self::OPTION, [] );
+		$rows = self::fresh();
 		$rows[ $row['id'] ] = $row;
 		update_option( self::OPTION, $rows, false );
 
@@ -101,10 +101,27 @@ final class PodcastRegistry {
 
 	/** Removes one podcast and its feed key. Its releases and its owner's account stay. */
 	public static function remove( string $id ): void {
-		$rows = (array) get_option( self::OPTION, [] );
+		$rows = self::fresh();
 		unset( $rows[ $id ] );
 		( new CredentialStore() )->delete( self::SLUG, 'podcast_feed_' . $id );
 		update_option( self::OPTION, $rows, false );
+	}
+
+	/**
+	 * The list as it is in the database right before a change.
+	 *
+	 * Summary: reads the saved podcasts again before one of them is changed.
+	 * Issue: two requests at the same time each wrote the list they had read at their start, so the later one brought
+	 *   back a removed podcast or undid a decision.
+	 * Solution: the remembered copy is dropped first, so only the changed podcast differs from what is saved.
+	 * Test: podcasts-wp.php, "a change made meanwhile by another request is kept".
+	 *
+	 * @return array<string,mixed>
+	 */
+	private static function fresh(): array {
+		wp_cache_delete( self::OPTION, 'options' );
+
+		return (array) get_option( self::OPTION, [] );
 	}
 
 	/** One podcast with exactly the known fields; an outlet that no longer exists is left out. @param array<string,mixed> $row @return array<string,mixed> */

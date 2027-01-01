@@ -29,6 +29,15 @@ final class OwnerApproval {
 		return '' === self::at( (int) $post->ID ) && $owner && in_array( RoleLifecycle::ROLE, (array) $owner->roles, true ) && null !== self::podcast( (int) $post->ID );
 	}
 
+	/** What this reader's yes means for a release: `confirm` (the owner's own, first one), `done` (already given), or empty for an ordinary one. */
+	public static function step( \WP_Post $post, \WP_User $reader ): string {
+		if ( user_can( $reader, 'manage_options' ) || null === self::podcast( (int) $post->ID ) ) {
+			return '';
+		}
+
+		return self::missing( $post ) ? 'confirm' : ( '' !== self::at( (int) $post->ID ) ? 'done' : '' );
+	}
+
 	/** When the owner said yes, or empty. */
 	public static function at( int $post_id ): string {
 		return (string) get_post_meta( $post_id, self::META, true );
