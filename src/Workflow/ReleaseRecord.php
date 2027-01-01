@@ -7,6 +7,7 @@ use HexaPrWire\Core\Contracts\PublicationRepository;
 use HexaPrWire\Core\Customer\ReleaseOwner;
 use HexaPrWire\Core\Customer\ReleasePayment;
 use HexaPrWire\Core\ForceSyncService;
+use HexaPrWire\Core\Podcasts\OwnerApproval;
 use HexaPrWire\Core\Syndication\OutletLive;
 use HexaPrWire\Core\Syndication\OutletPush;
 use HexaPrWire\Core\Syndication\SyncState;
@@ -18,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /** One release as the approval calls give it. Every field is described in docs/approval-calls.md. */
 final class ReleaseRecord {
 	/** What belongs only to a release's owner and the reviewers. */
-	private const PRIVATE = [ 'owner', 'submitted_by', 'submitted_at', 'paid', 'payment', 'review_note', 'messages', 'site_status' ];
+	private const PRIVATE = [ 'owner', 'submitted_by', 'submitted_at', 'paid', 'payment', 'review_note', 'messages', 'site_status', 'podcast', 'owner_approved_at', 'owner_approval_missing' ];
 
 	/** Takes the list of outlets. */
 	public function __construct( private PublicationRepository $publications ) {}
@@ -55,6 +56,9 @@ final class ReleaseRecord {
 			'location' => (string) get_post_meta( $post->ID, 'press_release_location', true ),
 			'review_note' => (string) get_post_meta( $post->ID, ReleaseApprovalApi::NOTE_META, true ),
 			'messages' => ReleaseConversation::count( (int) $post->ID, $reader ),
+			'podcast' => (string) ( OwnerApproval::podcast( (int) $post->ID )['name'] ?? '' ),
+			'owner_approved_at' => OwnerApproval::at( (int) $post->ID ),
+			'owner_approval_missing' => OwnerApproval::missing( $post ),
 		];
 	}
 

@@ -4,6 +4,8 @@ namespace HexaPrWire\Core\Workflow;
 
 use HexaPrWire\Core\Contracts\Module;
 use HexaPrWire\Core\Customer\ReleaseOwner;
+use HexaPrWire\Core\Podcasts\OwnerApproval;
+use HexaPrWire\Core\Podcasts\PodcastRegistry;
 use HexaPrWire\Core\Support\Activity;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -21,10 +23,15 @@ final class ReleaseApprovalNotice implements Module {
 	/** @var list<array{0:\WP_Post,1:\WP_User,2:bool}> Messages of this request: the release, its writer, whether editorial. */
 	private array $said = [];
 
+	/** @var list<array<string,mixed>> Podcasts that asked to join in this request. */
+	private array $podcasts = [];
+
 	/** Watches status changes and sends after the request's saves are finished. */
 	public function register(): void {
 		add_action( 'transition_post_status', [ $this, 'remember' ], 20, 3 );
 		add_action( ReleaseConversation::SAID, [ $this, 'heard' ], 10, 3 );
+		add_action( OwnerApproval::GIVEN, [ $this, 'owner_approved' ] );
+		add_action( PodcastRegistry::ASKED, [ $this, 'podcast_asked' ] );
 		add_action( 'shutdown', [ $this, 'send' ] );
 	}
 
@@ -33,6 +40,16 @@ final class ReleaseApprovalNotice implements Module {
 		if ( 'post' === $post->post_type && 'pending' === $new_status && 'pending' !== $old_status ) {
 			$this->waiting[ (int) $post->ID ] = true;
 		}
+	}
+
+	/** Remembers a release whose podcast owner just said yes: it now waits for the reviewers. */
+	public function owner_approved( \WP_Post $post ): void {
+		$this->waiting[ (int) $post->ID ] = true;
+	}
+
+	/** Remembers a podcast that asked to join. @param array<string,mixed> $podcast */
+	public function podcast_asked( array $podcast ): void {
+		$this->podcasts[] = $podcast;
 	}
 
 	/** Remembers a new message. */
@@ -56,8 +73,8 @@ final class ReleaseApprovalNotice implements Module {
 	public function send(): void {
 		$url = ReleaseApprovalSettings::notice_url();
 		$key = ReleaseApprovalSettings::key();
-		[ $ids, $said ] = [ array_keys( $this->waiting ), $this->said ];
-		[ $this->waiting, $this->said ] = [ [], [] ];
+		[ $ids, $said, $podcasts ] = [ array_keys( $this->waiting ), $this->said, $this->podcasts ];
+		[ $this->waiting, $this->said, $this->podcasts ] = [ [], [], [] ];
 		if ( ! ReleaseApprovalSettings::enabled() || '' === $url || '' === $key ) {
 			return;
 		}
@@ -68,11 +85,23 @@ final class ReleaseApprovalNotice implements Module {
 				continue;
 			}
 			$owner = get_userdata( ReleaseOwner::id( $post ) );
+			$owner_email = $owner ? strtolower( $owner->user_email ) : '';
+			// A podcast release concerns one side at a time: its owner until they say yes, then the reviewers.
+			$owner_first = '' !== $owner_email && OwnerApproval::missing( $post );
 			$this->deliver( $url, $key, $id, 'Waiting-release', [
 				'event' => 'release.pending',
 				'release_id' => $id,
 				'title' => wp_strip_all_tags( get_the_title( $post ) ),
-				'owner_email' => $owner ? strtolower( $owner->user_email ) : '',
+				'owner_email' => '' === OwnerApproval::at( $id ) ? $owner_email : '',
+				'reviewer_emails' => $owner_first ? [] : $this->reviewer_emails(),
+				'site' => home_url( '/' ),
+			] );
+		}
+		foreach ( $podcasts as $podcast ) {
+			$this->deliver( $url, $key, 0, 'Podcast-request', [
+				'event' => 'podcast.waiting',
+				'podcast_id' => $podcast['id'],
+				'title' => $podcast['name'],
 				'reviewer_emails' => $this->reviewer_emails(),
 				'site' => home_url( '/' ),
 			] );

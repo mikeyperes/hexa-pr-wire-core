@@ -52,10 +52,27 @@ Set these on any ancestor or on the element: `--hexa-loader-size` (64px), `--hex
 
 The loader fades in after 150 milliseconds, so a fast answer never flashes it. With reduced motion the ring stands still and shows at once; the text carries the state.
 
+## On admin screens
+
+`WpAdminComponents\AdminLoader` prints the same loader in the admin's colors, with its script. `compact` puts a small ring beside one line of text; `hidden` keeps it out of sight until it is started.
+
+```php
+use Hexa\PluginCore\WpAdminComponents\AdminLoader;
+
+echo AdminLoader::render( [ 'label' => 'Reading the list', 'compact' => true ] );
+```
+
+```js
+// Shows the loader, says when the wait is long, and on a failure gives the reason with a button that tries again.
+const data = await window.HexaWpCoreLoader.run(loader, () => window.HexaWpCoreAjax.post(url, {action, nonce}));
+window.HexaWpCoreLoader.state(loader, 'failed', 'Another reason.'); // loading, slow or failed
+window.HexaWpCoreLoader.done(loader);
+```
+
 ## Host responsibilities
 
 Decide when a wait counts as slow, stop waiting for a request the visitor retries, and keep the loader inside the part of the page it stands in for.
 
 ## Testing
 
-`php tests/loader.php`.
+`php tests/loader.php`, and for the admin form `php tests/auto-save.php` and `node tests/auto-save.js`.

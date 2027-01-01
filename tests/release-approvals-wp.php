@@ -28,6 +28,16 @@ $call = static function ( string $method, string $route, string $key, array $par
 };
 
 add_filter( 'pre_wp_mail', '__return_true', PHP_INT_MAX );
+// Summary: holds back every signed notice this process would send, until the process ends.
+// Issue: the notice address was emptied only while the checks ran, but notices leave at shutdown, after it was put
+// back, so each run sent "Temporary approval test release" to real phones.
+// Solution: refuse the request itself by its signature header and never lift that; emptying the address longer was not
+// chosen, because a run that stops half way would leave the site without its address.
+add_filter( 'pre_http_request', static function ( $answer, array $request ) {
+	return isset( $request['headers'][ HexaPrWire\Core\Workflow\ReleaseApprovalNotice::SIGNATURE_HEADER ] )
+		? [ 'headers' => [], 'body' => '{}', 'response' => [ 'code' => 200, 'message' => 'Held back by the test' ], 'cookies' => [], 'filename' => null ]
+		: $answer;
+}, PHP_INT_MAX, 2 );
 $temporary = 0;
 $notice_before = get_option( ReleaseApprovalSettings::NOTICE_URL, null );
 update_option( ReleaseApprovalSettings::NOTICE_URL, '', false );
@@ -71,7 +81,8 @@ try {
 	$check( [] === array_intersect( [ 'owner', 'submitted_by', 'submitted_at', 'paid', 'payment', 'review_note', 'messages' ], array_keys( $public['data']['releases'][0] + $call( 'GET', '/published/' . $public['data']['releases'][0]['id'], $key )[1]['data']['release'] ) ), 'the published list says nothing about payment, owner or review' );
 	$check( 404 === $call( 'GET', '/published/' . $waiting['data']['releases'][0]['id'], $key )[0], 'a waiting release cannot be read as a published one' );
 
-	$live = get_posts( [ 'post_type' => 'post', 'post_status' => 'publish', 'numberposts' => 1 ] )[0];
+	// The newest published release that goes to an outlet: one without any has no logo or live address to check.
+	$live = get_posts( [ 'post_type' => 'post', 'post_status' => 'publish', 'numberposts' => 1, 'tax_query' => [ [ 'taxonomy' => 'publication', 'operator' => 'EXISTS' ] ] ] )[0];
 	[ $status, $one ] = $call( 'GET', '/releases/' . $live->ID, $key, [ 'actor_email' => $admin->user_email ] );
 	$check( 200 === $status && '' !== (string) ( $one['data']['release']['content_html'] ?? '' ), 'one release comes with its text' );
 	$full = $one['data']['release'] ?? [];
@@ -113,7 +124,9 @@ try {
 		}
 	}
 	if ( $limited ) {
-		$sent = [ 'owner_email' => $limited->user_email, 'title' => 'Temporary approval test release', 'content_html' => '<p>' . str_repeat( 'Temporary text. ', 40 ) . '</p>', 'source_ref' => 'test:' . wp_generate_uuid4(), 'release_date' => 'January 1, 2026', 'location' => 'Austin, Texas' ];
+		$sent = [ 'owner_email' => $limited->user_email, 'title' => 'Temporary approval test release', 'content_html' => '<p>' . str_repeat( 'Temporary text. ', 40 ) . '</p>', 'source_ref' => 'podcast:temporary-test-podcast:' . wp_generate_uuid4(), 'contacts' => [ [ 'name' => 'Temporary Contact', 'url' => 'https://example.com/contact' ], [ 'name' => 'No address', 'url' => '' ] ], 'release_date' => 'January 1, 2026', 'location' => 'Austin, Texas' ];
+		$test_outlets = array_slice( array_map( static fn ( WP_Term $term ): int => (int) $term->term_id, HexaPrWire\Core\Admin\PublicationPicker::outlets() ), 0, 2 );
+		HexaPrWire\Core\Podcasts\PodcastRegistry::save( [ 'id' => 'temporary-test-podcast', 'name' => 'Temporary Test Podcast', 'writer_key' => 'temporary-test-podcast', 'state' => 'connected', 'outlets' => $test_outlets ] );
 		$check( 422 === $call( 'POST', '/releases', $key, $sent )[0], 'a release without a picture is not called waiting' );
 		$sent['image_url'] = (string) get_the_post_thumbnail_url( get_posts( [ 'post_type' => 'post', 'post_status' => 'publish', 'meta_key' => '_thumbnail_id', 'numberposts' => 1 ] )[0], 'thumbnail' );
 		[ $status, $made ] = $call( 'POST', '/releases', $key, $sent );
@@ -121,6 +134,11 @@ try {
 		$temporary = $found ? (int) $found[0]->ID : 0;
 		$check( 200 === $status && 1 === count( $found ) && 'pending' === get_post_status( $temporary ), 'sent again with a picture, the same release is finished and really waiting' );
 		$check( 'Austin, Texas' === $made['data']['release']['location'] && 'January 1, 2026' === $made['data']['release']['release_date'], 'its date and city are in the release fields' );
+		$got = $call( 'GET', '/releases/' . $temporary, $key, [ 'actor_email' => $admin->user_email ] )[1]['data']['release'];
+		$check( [ [ 'name' => 'Temporary Contact', 'url' => 'https://example.com/contact' ] ] === $got['contacts'], 'its contact is in the contact rows, and one without an address is left out' );
+		$ids = array_column( $got['outlets'], 'id' );
+		$terms = array_map( 'intval', wp_get_object_terms( $temporary, 'publication', [ 'fields' => 'ids' ] ) );
+		$check( [] === array_diff( $test_outlets, $terms ) && 2 === count( $terms ), 'it goes to the outlets saved for its podcast (' . count( $ids ) . ')' );
 		$notices = [];
 		$catch = static function ( $answer, array $request, string $url ) use ( &$notices ) {
 			if ( 'https://example.com/notice' !== $url ) {
@@ -133,6 +151,8 @@ try {
 		add_filter( 'pre_http_request', $catch, 10, 3 );
 		update_option( ReleaseApprovalSettings::NOTICE_URL, 'https://example.com/notice', false );
 		$notice = new HexaPrWire\Core\Workflow\ReleaseApprovalNotice();
+		// From here on it is an ordinary release: what a podcast's owner approves first is checked in podcasts-wp.php.
+		HexaPrWire\Core\Podcasts\PodcastRegistry::remove( 'temporary-test-podcast' );
 		$notice->remember( 'pending', 'draft', get_post( $temporary ) );
 		$notice->send();
 		update_option( ReleaseApprovalSettings::NOTICE_URL, '', false );
@@ -201,6 +221,7 @@ try {
 		$check( 'Change the date.' === $call( 'GET', '/releases/' . $temporary, $key, [ 'actor_email' => $limited->user_email ] )[1]['data']['release']['review_note'], 'the owner reads the note' );
 	}
 } finally {
+	HexaPrWire\Core\Podcasts\PodcastRegistry::remove( 'temporary-test-podcast' );
 	if ( $temporary ) {
 		wp_delete_attachment( (int) get_post_thumbnail_id( $temporary ), true );
 		wp_delete_post( $temporary, true );

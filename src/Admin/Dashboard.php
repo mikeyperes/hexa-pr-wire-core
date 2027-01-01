@@ -23,6 +23,7 @@ final class Dashboard implements Module {
 		'releases' => 'Releases',
 		'notifications' => 'Notifications',
 		'approvals' => 'Approvals',
+		'podcasts' => 'Podcasts',
 		'editor' => 'Editor Screens',
 		'system' => 'System / Migration',
 	];
@@ -225,6 +226,11 @@ final class Dashboard implements Module {
 	/** The feed of every press release and the approval calls. */
 	private function approvals(): void {
 		( new ReleaseApprovalTab() )->render();
+	}
+
+	/** The podcasts that send press releases. */
+	private function podcasts(): void {
+		( new PodcastsTab() )->render();
 	}
 
 	private function system(): void {

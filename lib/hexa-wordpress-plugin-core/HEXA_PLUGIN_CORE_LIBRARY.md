@@ -1826,3 +1826,13 @@ Host plugins register editable templates and scoped sample shortcodes in `EmailT
 ## Loader for public pages
 
 Use `PublicComponents\Loader` wherever a public page waits for something, instead of drawing a spinner. `Loader::enqueue()` prints its styles once and `Loader::html()` prints a ring around an optional mark, one line of text and a retry button. The host sets the `loading`, `slow` and `failed` states. See [Loader](docs/loader.md).
+
+## Live checklist, file drop area and text documents
+
+Use `KnowledgeSources\StructuredText::from_html( VisitorContent::html( $post ) )` wherever a public page is handed to another service as text: it keeps headings, paragraphs and lists and leaves the page's furniture out. See [Structured text](docs/structured-text.md).
+
+Use `WpAdminComponents\LiveChecklist` when an owner should see every item of a running job move from waiting to done or skipped, and `WpAdminComponents\FileDrop` wherever an admin screen takes files. `KnowledgeSources\TextFile` reads an uploaded .txt file and `KnowledgeSources\GoogleDoc` a public Google Doc; both throw a `DomainException` whose message can be shown as it is. See [Live checklist](docs/live-checklist.md), [File drop area](docs/file-drop.md) and [Text documents](docs/text-documents.md).
+
+## Settings that save themselves, admin loader and requests
+
+Use `WpAdminComponents\AutoSave` for a settings screen without a Save button, with `WpAdminAjax\SaveLock` around the merge on the server. Use `WpAdminComponents\AdminLoader` wherever an admin screen fills a part of itself later, and `HexaWpCoreAjax.post()` from `WpAdminAjax\AjaxClient` for its request, instead of a spinner or a `fetch` of your own. See [Settings that save themselves](docs/auto-save.md), [Loader](docs/loader.md) and [WP Admin AJAX](docs/wp-admin-ajax.md).

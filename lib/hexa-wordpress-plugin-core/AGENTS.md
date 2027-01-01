@@ -117,6 +117,7 @@ Never make a module boot itself at file include time. Modules register hooks fro
 - Put canonical public field schemas and rich-text normalization in `src/FrontendForms`.
 - Put reusable image validation and Media Library adapters in `src/MediaUploads`; hosts retain nonce, capability, ownership, and retention rules.
 - Put reusable error-log viewer/read/classification features in `src/LogFiles`.
+- Put the reading of plain text from an outside document (an uploaded .txt file, a public Google Doc) and the structured text of a public page in `src/KnowledgeSources`, and the live checklist and the file drop area in `src/WpAdminComponents`; hosts keep the nonce, the permission, the upload action and the storage.
 - Put reusable plugin discovery, install, activation, GitHub ZIP provisioning, and folder-normalization helpers in `src/PluginProvisioning`.
 - Put reusable snippet definitions, option toggles, test rules, related snippets, related shortcodes, basic README rendering, and AJAX handlers in `src/SnippetRegistry`.
 - Put reusable API-key/secret storage, masking, and credential setup UI in `src/CredentialVault`.

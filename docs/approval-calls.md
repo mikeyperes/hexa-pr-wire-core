@@ -11,7 +11,7 @@ that does not exist. A good answer is `{success: true, data}`, a refusal `{succe
 - `GET published/ID`, no actor: one published release with its text.
 - `GET profile`: the acting person's own profile.
 - `GET releases` (`status`, `q`, `page`, `per_page`): the releases they may see, with `counts`.
-- `POST releases`: hands in a finished release for review.
+- `POST releases`: hands in a finished release for review; `contacts` is a list of `name` and `url`.
 - `GET releases/ID`: one release with every detail.
 - `POST releases/ID/approve`, publishing rights: publishes it, as the editor's Publish button.
 - `POST releases/ID/send-back` (`note`): back to draft; the note is emailed and opens the conversation.
@@ -27,6 +27,25 @@ that does not exist. A good answer is `{success: true, data}`, a refusal `{succe
   `outlet_id`. It runs after the answer.
 - `POST releases/ID/trash`: moves a draft or waiting release to the WordPress trash, for whoever may delete it on the
   site. One that is published here or on an outlet is refused.
+
+## Podcasts
+
+For administrators (`actor_email`); anyone else gets `404`.
+
+- `GET podcasts` (`state`), `GET podcasts/ID`: a podcast's `name`, `site`, `feed_url`, `owner_name`, `owner_email`,
+  `owner_has_account`, `state` (`waiting`, `approved`, `connected`, `declined`), `note`, `requested_at`, `decided_at` and
+  `outlets`, each with `selected`. While it waits without outlets, those of the owner's newest release are selected.
+- `POST podcasts/ID/approve`: accepts it and makes the owner's account when there is none.
+- `POST podcasts/ID/decline` (`note`): refuses or stops it; the note is shown on the podcast's own site.
+- `POST podcasts/ID/outlets` (`outlet_ids`): where its coming releases go.
+
+For the release writer, which acts for no person:
+
+- `GET podcast-writer`: every podcast with its `state`; an accepted one with its feed, feed key and owner's email.
+- `POST podcast-writer/ID` (`writer_key`, `notice_url`): the writer took it over; the podcast is then `connected`.
+
+A release handed in with the `source_ref` `podcast:WRITER_KEY:EPISODE` belongs to that podcast. It gets the podcast's
+outlets, and its owner's `approve` only writes `owner_approved_at` down; an administrator's publishes it.
 
 ## A release
 
@@ -71,3 +90,5 @@ unchecked first. It keeps the answer with the release and never changes the post
 Signed (`X-Hexa-Timestamp`, `X-Hexa-Signature`: HMAC-SHA256 of the time, a dot and the body, with the key) and sent to
 the saved notice address: `release.pending` when a release starts waiting, `release.message` (`from`, `editorial`,
 `recipient_emails`, never the text) when somebody writes.
+`podcast.waiting` (`podcast_id`, `title`, `reviewer_emails`) tells the administrators that a podcast asked to join. A
+podcast release that waits for its owner names no `reviewer_emails`; after the owner's yes it is sent again with them.

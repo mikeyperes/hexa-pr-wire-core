@@ -2,10 +2,13 @@
 
 namespace HexaPrWire\Core\Workflow;
 
+use Hexa\PluginCore\Fields\Field;
 use HexaPrWire\Core\Admin\CustomerTermLimits;
 use HexaPrWire\Core\Customer\AccessPolicy;
 use HexaPrWire\Core\Customer\AccountProfile;
 use HexaPrWire\Core\Customer\ReleaseOwner;
+use HexaPrWire\Core\Podcasts\OwnerApproval;
+use HexaPrWire\Core\Podcasts\PodcastRegistry;
 use HexaPrWire\Core\Support\Activity;
 use HexaPrWire\Core\Syndication\OutletLive;
 
@@ -127,7 +130,7 @@ final class ReleaseApprovalApi extends ApprovalRoutes {
 			'pages' => (int) $query->max_num_pages,
 			'counts' => $counts,
 			'sees_all' => null === $own,
-			'can_approve' => $this->policy->can_publish( (int) $actor->ID ),
+			'can_approve' => $this->policy->can_publish( (int) $actor->ID ) || PodcastRegistry::owned_by( $actor ),
 		] );
 	}
 
@@ -176,6 +179,15 @@ final class ReleaseApprovalApi extends ApprovalRoutes {
 	private function finish( int $id, \WP_REST_Request $request, \WP_User $owner ): \WP_REST_Response {
 		update_post_meta( $id, 'press_release_date', sanitize_text_field( (string) $request->get_param( 'release_date' ) ) );
 		update_post_meta( $id, 'press_release_location', sanitize_text_field( (string) $request->get_param( 'location' ) ) );
+		$this->add_contacts( $id, (array) $request->get_param( 'contacts' ) );
+		// Summary: sends an automatic podcast release to the outlets saved for its podcast.
+		// Issue: these releases came in without any outlet, so an approved one stood on this site only and reached nobody.
+		// Solution: the podcast's own setting decides, here where the release is made; asking the writer for outlets was not
+		// chosen, because only this site knows them. Whoever reviews it can still change them. Test: release-approvals-wp.php.
+		$podcast = PodcastRegistry::of_reference( (string) get_post_meta( $id, self::SOURCE_META, true ) );
+		if ( $podcast && $podcast['outlets'] ) {
+			wp_set_object_terms( $id, $podcast['outlets'], 'publication', false );
+		}
 		$category = CustomerTermLimits::release_category();
 		if ( $category ) {
 			wp_set_post_categories( $id, [ (int) $category->term_id ] );
@@ -197,6 +209,21 @@ final class ReleaseApprovalApi extends ApprovalRoutes {
 		Activity::add( 'Release handed in through the approval calls.', 'success', [ 'post_id' => $id, 'user_id' => (int) $owner->ID, 'image' => $image ], 'approvals' );
 
 		return $this->success( [ 'release' => $this->record->row( get_post( $id ), $owner ), 'created' => true, 'image' => $image ] );
+	}
+
+	/** Saves the contacts a release came with in its own contact rows; a row without a name or a usable address is left out. */
+	private function add_contacts( int $id, array $contacts ): void {
+		$rows = [];
+		foreach ( array_slice( $contacts, 0, 10 ) as $contact ) {
+			$name = sanitize_text_field( (string) ( is_array( $contact ) ? $contact['name'] ?? '' : '' ) );
+			$url = esc_url_raw( trim( (string) ( is_array( $contact ) ? $contact['url'] ?? '' : '' ) ), [ 'https', 'http', 'mailto', 'tel' ] );
+			if ( '' !== $name && '' !== $url ) {
+				$rows[] = [ 'name' => $name, 'url' => $url ];
+			}
+		}
+		if ( $rows ) {
+			Field::update( 'contact_information', $rows, $id );
+		}
 	}
 
 	/** Downloads the release's picture into the media library and sets it as the featured image; says how it went. */
@@ -233,6 +260,16 @@ final class ReleaseApprovalApi extends ApprovalRoutes {
 			return $this->refusal( 'not_waiting', 'This release is not waiting for review; it is "' . $found->post_status . '".', 409 );
 		}
 		$actor = $this->actor( $request );
+		if ( ! $this->policy->can_publish( (int) $actor->ID ) && OwnerApproval::missing( $found ) ) {
+			// The podcast's owner says yes first; the release keeps waiting, now for Hexa PR Wire.
+			OwnerApproval::give( $found );
+			Activity::add( 'Release approved by the podcast\'s owner.', 'success', [ 'post_id' => $found->ID, 'user_id' => (int) $actor->ID ], 'approvals' );
+
+			return $this->success( [ 'release' => $this->record->row( $found, $actor ) ] );
+		}
+		if ( ! $this->policy->can_publish( (int) $actor->ID ) && '' !== OwnerApproval::at( (int) $found->ID ) ) {
+			return $this->refusal( 'owner_already_approved', 'You approved this release. Hexa PR Wire reviews it now.', 409 );
+		}
 		if ( ! $this->policy->can_publish( (int) $actor->ID ) ) {
 			return $this->refusal( 'approval_not_allowed', 'This account cannot publish releases. An administrator approves it.', 403 );
 		}

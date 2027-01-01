@@ -9,6 +9,12 @@ Versioned source-site ownership for Hexa PR Wire customers, publications, releas
 
 ## Features
 
+### Podcasts that register themselves (2.34.0)
+- **Does:** a podcast site asks to send a press release for every new episode. The site proves itself with its own private press feed, the administrators are notified, and one of them approves it in the app or on the Podcasts tab. Approval makes the owner's customer account when they have none (no email is sent) and keeps the outlets its releases go to. The release writer then takes the podcast over. Each release goes to the podcast's owner first; after their yes it waits for Hexa PR Wire, which publishes it. A release handed in with `contacts` now shows them in its contact information.
+- **Switch:** the Approvals tab switch. Without an approval nothing a podcast sends has any effect.
+- **Use:** `POST /wp-json/hprwc/v1/podcasts/connect` (open, limited per address), the calls under `/approvals/podcasts` and `/approvals/podcast-writer` ([docs/approval-calls.md](docs/approval-calls.md)).
+- **Code:** `src/Podcasts/`, `src/Admin/PodcastsTab.php`, `assets/admin/podcasts.js`, Core's `PressReleaseSyndication\PodcastProtocol`. Test: `wp eval-file tests/podcasts-wp.php`.
+
 ### The outlets that were paid for (2.33.0)
 
 - **Does:** wherever outlets are chosen, in the release editor and in the phone app, the ones the release's payment names are marked Paid, a sentence says what was paid for, and a count shows how many selected outlets were not. An older order that names no outlet says so and marks none.

@@ -17,6 +17,10 @@
 - Dark sign-in card and login screen: `docs/login-screens.md`
 - Admin cards, buttons, pills, collapsibles: `docs/ui.md`
 - Task runner dashboard: `docs/task-runner.md`
+- Structured text of a page: `docs/structured-text.md`
+- Live checklist: `docs/live-checklist.md`
+- File drop area: `docs/file-drop.md`
+- Settings that save themselves: `docs/auto-save.md`
 
 ## Features
 
@@ -25,6 +29,16 @@
 - **Use:** Register the KnowledgeSources module, then call `KnowledgeSources::sources()`, `::items($type, $page, $size)` or `::document($post)`. See [consumer contract](docs/knowledge-sources.md).
 - **Extend:** `hexa_knowledge_sources` supplies allowed types and IDs. `hexa_knowledge_source_changed` delivers the event, ID, type and document or null.
 - **Code:** `src/KnowledgeSources/KnowledgeSources.php`
+
+### A page as structured text (3.75.0)
+- **Does:** reads a public post the way a signed-out visitor gets it and writes it as plain text that keeps its structure: `## ` headings, one line per paragraph, `- ` list items and table rows. Menus, breadcrumbs, forms, buttons, lists of other posts and shortcodes stay out.
+- **Use:** `StructuredText::from_html( VisitorContent::html( $post ) )`, for a post `KnowledgeSources` returned. See [structured text](docs/structured-text.md).
+- **Code:** `src/KnowledgeSources/StructuredText.php`, `src/KnowledgeSources/VisitorContent.php`, `src/PublicComponents/ElementorVisitorHtml.php`. Test: `php tests/structured-text.php`.
+
+### Text files and public Google Docs
+- **Does:** reads an uploaded .txt file, whatever way it was saved, or a Google Doc anyone with the link can view, as clean text with its name. Everything else is refused with a plain reason.
+- **Use:** `TextFile::from_upload( $_FILES['file'], $max_bytes )` and `GoogleDoc::read( $link )`; both return `title` and `text` and throw `DomainException` with the words to show. See [text documents](docs/text-documents.md).
+- **Code:** `src/KnowledgeSources/TextFile.php`, `src/KnowledgeSources/GoogleDoc.php`. Test: `php tests/text-documents.php`.
 
 ### Content type ownership
 - **Does:** Prevents a legacy registrar from overriding a disabled or enabled definition.
@@ -174,6 +188,30 @@ Email templates support editable HTML sections, sample previews with rendered he
 - **Use:** `TaskRunner::header()`, `segments()`, `stats()`, `progress()`, `log()`, `render_assets()`; in the browser `HexaWpCoreTaskRunner.post()`, `queue()` (one at a time, or `concurrency` for read-only steps) and `loop()` (batches).
 - **Style:** root class `hpc-runner-app`.
 - **Code:** `src/WpAdminComponents/TaskRunner.php` (docs: `docs/task-runner.md`)
+
+### Live checklist
+- **Does:** lists every item of a running job by name under its group, each moving from waiting to done, skipped or needing attention, with a reason or date per item, live counts that filter the list, and the task runner's progress bar.
+- **Use:** `LiveChecklist::render( [ 'label', 'words', 'groups' ] )`; in the browser `HexaWpCoreLiveChecklist.create( root )` with `update( { id: [ state, note ] } )`, `begin()`, `rest()` and `progress( title, text )`.
+- **Style:** `hpc-checklist-*` classes.
+- **Code:** `src/WpAdminComponents/LiveChecklist.php` (docs: `docs/live-checklist.md`). Test: `php tests/live-checklist.php`.
+
+### File drop area
+- **Does:** a place to drop or choose files, with one line per file that says what became of it. A wrong kind, an empty file or one that is too large is refused at once.
+- **Use:** `FileDrop::render( [ 'id', 'label', 'help', 'extensions', 'max_bytes', 'multiple' ] )`; the accepted files arrive in the bubbling `hpc-files` event, and `HexaWpCoreFileDrop.report( drop, name, state, message )` writes a file's line.
+- **Style:** `hpc-file-drop-*` classes.
+- **Code:** `src/WpAdminComponents/FileDrop.php` (docs: `docs/file-drop.md`). Test: `php tests/live-checklist.php`.
+
+### Settings that save themselves
+- **Does:** a settings screen without a Save button: every change is stored when it is made and confirmed beside it, one request at a time. A refused value stays with its reason, an unfinished one waits, and saves from two windows never undo each other.
+- **Use:** mark each setting with `AutoSave::UNIT`, call `HexaWpCoreAutoSave.attach( form, { url, fields, ready, saved } )`, and merge the posted part inside `SaveLock::run( name, work, options )`.
+- **Style:** `hpc-autosave` with `data-state`.
+- **Code:** `src/WpAdminComponents/AutoSave.php`, `src/WpAdminAjax/SaveLock.php` (docs: `docs/auto-save.md`). Test: `php tests/auto-save.php`, `node tests/auto-save.js`.
+
+### Loader and requests for admin screens
+- **Does:** Core's loader for a part of a screen that fills in later, as a block or one line, and the one request it waits for. It says when the wait is long and offers to try again when it failed, with the reason.
+- **Use:** `AdminLoader::render( [ 'label', 'compact', 'hidden' ] )`; in the browser `HexaWpCoreLoader.run( loader, work )` and `HexaWpCoreAjax.post( url, fields )`.
+- **Style:** `hpc-loader` and the `--hexa-loader-*` properties.
+- **Code:** `src/WpAdminComponents/AdminLoader.php`, `src/WpAdminAjax/AjaxClient.php` (docs: `docs/loader.md`, `docs/wp-admin-ajax.md`).
 
 ### Colour controls and brand colours
 - **Does:** one colour picker (picker, hex, RGB, swatch, copy, import site colour, inherit), a paired primary/secondary picker with Elementor import, and the template colour flow (original, site primary, site secondary, custom); reads the site's brand colours from HWS Base Tools and Elementor.
