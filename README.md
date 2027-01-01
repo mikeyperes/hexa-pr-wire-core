@@ -9,6 +9,13 @@ Versioned source-site ownership for Hexa PR Wire customers, publications, releas
 
 ## Features
 
+### Email log and the links of an article (2.31.0)
+
+- **Does:** every customer email about a release (live links or draft update) is kept on that release with its date and time, recipients, sender and whether it went out, in the Customer Notifications box and, for administrators, in the app. "Links in this article" lists every web address in the saved text, one per row, the full address opening in a new tab.
+- **Switch:** none; both are only seen by people who may open the release.
+- **Contract:** [Approval calls](docs/approval-calls.md) (`emails`, `links`).
+- **Code:** `src/Workflow/ReleaseEmailLog.php`, `src/Workflow/ArticleLinks.php`, `src/Admin/ArticleLinksBox.php`. Test: `wp eval-file tests/email-log-and-links-wp.php`.
+
 ### Manage a release from the app, and talk about it (2.30.0)
 
 - **Does:** each release has a private conversation between the administrators and its submitter, plus editorial comments only administrators see, in the release editor and in the phone app. The app can also change the public author (with Hexa PR Wire as the quick choice), choose the outlets, email the client the live links, and force syndicate to one outlet or all. One release comes with every detail: who submitted it, dates, what was paid and for what, outlets with logo and live link, and contacts. A pending release an outlet already published is shown as published.

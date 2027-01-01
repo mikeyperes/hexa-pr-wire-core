@@ -118,6 +118,7 @@ final class Plugin {
 				->add( new \HexaPrWire\Core\Workflow\ReleaseApprovalNotice() )
 				->add( new \HexaPrWire\Core\Admin\ReleaseApprovalTab() )
 				->add( new \HexaPrWire\Core\Admin\ReleaseConversationBox() )
+				->add( new \HexaPrWire\Core\Admin\ArticleLinksBox() )
 				->add( new \HexaPrWire\Core\Syndication\OutletLive( $publications ) )
 				->add( new \HexaPrWire\Core\Integrations\SmpGoLiveProcessing() )
 				->add( new EditorChecklist() )

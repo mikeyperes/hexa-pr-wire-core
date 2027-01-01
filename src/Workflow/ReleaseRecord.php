@@ -60,7 +60,10 @@ final class ReleaseRecord {
 
 	/** A release with everything about it. @return array<string,mixed> */
 	public function full( \WP_Post $post, \WP_User $reader ): array {
-		return $this->row( $post, $reader ) + $this->text( $post ) + [ 'payment' => ReleasePayment::details( (int) $post->ID ) ];
+		// The emails are sent by administrators, so only they read whom each one went to.
+		$emails = user_can( $reader, 'manage_options' ) ? [ 'emails' => ReleaseEmailLog::of( (int) $post->ID ) ] : [];
+
+		return $this->row( $post, $reader ) + $this->text( $post ) + [ 'payment' => ReleasePayment::details( (int) $post->ID ) ] + $emails;
 	}
 
 	/** A published release for anyone, as a row or with its text. @return array<string,mixed> */
@@ -77,6 +80,7 @@ final class ReleaseRecord {
 			'words' => ReleaseStatus::stats( $post->post_content, '' )['words'],
 			'outlets' => $this->outlets( $post ),
 			'contacts' => $this->contacts( (int) $post->ID ),
+			'links' => ArticleLinks::of( $post->post_content ),
 			'content_html' => wp_kses_post( (string) apply_filters( 'the_content', $post->post_content ) ),
 		];
 	}

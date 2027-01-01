@@ -43,6 +43,8 @@ that does not exist. A good answer is `{success: true, data}`, a refusal `{succe
 - `paid`: the amount in words.
 - `payment`: `amount`, `state`, `order`, `method`, `paid_at`, `items` (`name`, `amount`, `details`: what was bought).
 - `outlets`: each selected outlet (`id`, `name`, `logo`, `url`, `state`, `label`, `detail`, `sending`).
+- `links`: every web address in the article (`url`, `text`: the words it is linked from, `count`).
+- `emails`, administrators only: every customer email, newest first (`at`, `kind`, `label`, `sent`, `to`, `bcc`, `by`).
 - `contacts`: the contact rows of the public page (`name`, `url`).
 - `review_note`, `messages`: the last send-back note, and how many messages this person can read.
 

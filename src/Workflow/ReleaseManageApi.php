@@ -171,7 +171,7 @@ final class ReleaseManageApi extends ApprovalRoutes {
 		if ( '' !== $missing ) {
 			return $this->refusal( 'links_not_ready', $missing, 409 );
 		}
-		$result = $this->delivery->deliver( 'live', $found );
+		$result = $this->delivery->deliver( 'live', $found, $this->actor( $request ) );
 
 		return $result['sent'] ? $this->success( [ 'to' => array_values( $result['to'] ), 'ready' => true, 'reason' => '' ] ) : $this->refusal( 'mail_failed', 'The site could not send the email.', 502 );
 	}

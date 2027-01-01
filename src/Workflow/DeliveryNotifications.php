@@ -49,6 +49,8 @@ final class DeliveryNotifications implements Module {
 			<p><button type="button" class="button button-primary" data-hprwc-notify="live" <?php disabled( ! $recipients ); ?>>Email live links</button></p>
 			<p><button type="button" class="button" data-hprwc-notify="draft" <?php disabled( ! $recipients ); ?>>Notify draft update</button></p>
 			<p class="description" data-hprwc-notify-status aria-live="polite"></p>
+			<p><strong>Email log:</strong></p>
+			<div data-hprwc-notify-log><?php echo ReleaseEmailLog::html( (int) $post->ID ); // phpcs:ignore WordPress.Security.EscapeOutput -- every part is escaped in html(). ?></div>
 		</div>
 		<?php
 	}
@@ -71,15 +73,16 @@ final class DeliveryNotifications implements Module {
 		if ( ! $post instanceof \WP_Post || 'post' !== $post->post_type ) {
 			wp_send_json_error( [ 'code' => 'invalid_post', 'message' => 'Release not found.' ], 404 );
 		}
-		$result = $this->deliver( $type, $post );
+		$result = $this->deliver( $type, $post, wp_get_current_user() );
+		$log = ReleaseEmailLog::html( $post_id );
 		if ( ! $result['sent'] ) {
-			wp_send_json_error( [ 'code' => 'mail_failed', 'message' => 'WordPress could not send the message.' ], 502 );
+			wp_send_json_error( [ 'code' => 'mail_failed', 'message' => 'WordPress could not send the message.', 'log' => $log ], 502 );
 		}
 		$status = sprintf( 'Sent to %d recipient(s): %s + %d BCC', count( $result['to'] ), implode( ', ', $result['to'] ), count( $result['bcc'] ) );
 		if ( $result['bcc'] ) {
 			$status .= ': ' . implode( ', ', $result['bcc'] );
 		}
-		wp_send_json_success( [ 'message' => $status ] );
+		wp_send_json_success( [ 'message' => $status, 'log' => $log ] );
 	}
 
 	/** Who the client's emails about a release go to. */
@@ -89,11 +92,11 @@ final class DeliveryNotifications implements Module {
 
 	/**
 	 * Sends the client the live links ("live") or the draft update ("draft"). The editor's buttons and the phone app
-	 * both use this.
+	 * both use this, so every email lands in the release's log whoever sent it.
 	 *
 	 * @return array{sent:bool,to:string[],bcc:string[]}
 	 */
-	public function deliver( string $type, \WP_Post $post ): array {
+	public function deliver( string $type, \WP_Post $post, \WP_User $by ): array {
 		$user = get_userdata( ReleaseOwner::id( $post ) );
 		$config = $this->settings->all();
 		$subject = $this->settings->interpolate( (string) $config[ 'live' === $type ? 'live_subject' : 'draft_subject' ], $post, $user ?: null );
@@ -103,6 +106,7 @@ final class DeliveryNotifications implements Module {
 		// Why this way: using one list prevents the confirmation from drifting from the mail headers.
 		$addresses = $this->recipients( $post );
 		$sent = $this->mailer->send( $addresses, $subject, $message );
+		ReleaseEmailLog::add( (int) $post->ID, $type, (bool) $sent, $addresses->to(), $addresses->bcc(), (string) $by->display_name );
 		Activity::add( ucfirst( $type ) . '-release notification ' . ( $sent ? 'sent.' : 'failed.' ), $sent ? 'success' : 'error', [ 'post_id' => (int) $post->ID, 'recipient_count' => count( $addresses->to() ) ], 'notifications' );
 
 		return [ 'sent' => (bool) $sent, 'to' => $addresses->to(), 'bcc' => $addresses->bcc() ];
