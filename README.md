@@ -9,6 +9,13 @@ Versioned source-site ownership for Hexa PR Wire customers, publications, releas
 
 ## Features
 
+### Delete a release from the app (2.32.0)
+
+- **Does:** a draft or waiting release can be moved to the WordPress trash from the phone app, by anyone the site itself lets delete it. It can be restored there for 30 days. A release that is published, here or on an outlet, is refused.
+- **Switch:** the Approvals tab switch and key.
+- **Contract:** [Approval calls](docs/approval-calls.md) (`trash`, `can_trash`).
+- **Code:** `src/Workflow/ReleaseRemoval.php`, `src/Workflow/ReleaseManageApi.php`. Test: `wp eval-file tests/release-trash-wp.php`.
+
 ### Email log and the links of an article (2.31.0)
 
 - **Does:** every customer email about a release (live links or draft update) is kept on that release with its date and time, recipients, sender and whether it went out, in the Customer Notifications box and, for administrators, in the app. "Links in this article" lists every web address in the saved text, one per row, the full address opening in a new tab.

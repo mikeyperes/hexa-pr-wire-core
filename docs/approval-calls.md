@@ -24,6 +24,8 @@ that does not exist. A good answer is `{success: true, data}`, a refusal `{succe
   links").
 - `POST releases/ID/syndicate` (`outlet_id`), administrators: force syndicate to one outlet, or to all without
   `outlet_id`. It runs after the answer.
+- `POST releases/ID/trash`: moves a draft or waiting release to the WordPress trash, for whoever may delete it on the
+  site. One that is published here or on an outlet is refused.
 
 ## A release
 
@@ -45,6 +47,7 @@ that does not exist. A good answer is `{success: true, data}`, a refusal `{succe
 - `outlets`: each selected outlet (`id`, `name`, `logo`, `url`, `state`, `label`, `detail`, `sending`).
 - `links`: every web address in the article (`url`, `text`: the words it is linked from, `count`).
 - `emails`, administrators only: every customer email, newest first (`at`, `kind`, `label`, `sent`, `to`, `bcc`, `by`).
+- `can_trash`: whether the acting person may move it to the trash; only when one release is read.
 - `contacts`: the contact rows of the public page (`name`, `url`).
 - `review_note`, `messages`: the last send-back note, and how many messages this person can read.
 

@@ -15,13 +15,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 /**
  * The calls that work on one release beside approving it: its conversation, its author, its outlets, the live links
- * email and force syndicate. Each runs what the editor's own button runs.
+ * email, force syndicate and the trash. Each runs what the editor's own button runs.
  */
 final class ReleaseManageApi extends ApprovalRoutes {
 	/** Takes the customer rules, the record, the client emails and the outlet push. */
 	public function __construct( private AccessPolicy $policy, private ReleaseRecord $record, private DeliveryNotifications $delivery, private OutletPush $push ) {}
 
-	/** Read and write the conversation, the author and the outlets; read who gets the links and send them; syndicate now. */
+	/** Read and write the conversation, the author and the outlets; read who gets the links and send them; syndicate now; move to the trash. */
 	protected function addresses(): array {
 		$one = '/releases/(?P<id>\d+)';
 
@@ -35,6 +35,7 @@ final class ReleaseManageApi extends ApprovalRoutes {
 			[ $one . '/links', 'GET', 'links' ],
 			[ $one . '/links', 'POST', 'send_links' ],
 			[ $one . '/syndicate', 'POST', 'syndicate' ],
+			[ $one . '/trash', 'POST', 'trash' ],
 		];
 	}
 
@@ -194,6 +195,20 @@ final class ReleaseManageApi extends ApprovalRoutes {
 		Activity::add( 'Force syndicate started through the approval calls.', 'success', [ 'post_id' => $found->ID, 'user_id' => (int) $this->actor( $request )->ID, 'publication_id' => $outlet ], 'syndication' );
 
 		return $this->success( [ 'outlets' => $this->record->outlets( $found ) ] );
+	}
+
+	/** Moves a draft or waiting release to the trash. */
+	public function trash( \WP_REST_Request $request ): \WP_REST_Response {
+		$found = $this->find( $request );
+		if ( ! $found instanceof \WP_Post ) {
+			return $found;
+		}
+		$actor = $this->actor( $request );
+		if ( ! ReleaseRemoval::allowed( $found, $actor ) ) {
+			return $this->refusal( 'not_removable', 'Only a draft or a waiting release can be deleted here, by somebody with the right to delete it.', 409 );
+		}
+
+		return ReleaseRemoval::trash( $found, $actor ) ? $this->success( [ 'trashed' => true ] ) : $this->refusal( 'not_trashed', 'The site did not move the release to the trash.', 422 );
 	}
 
 	/** A release for what only administrators do; anyone else is refused. */

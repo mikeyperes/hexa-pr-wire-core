@@ -63,7 +63,7 @@ final class ReleaseRecord {
 		// The emails are sent by administrators, so only they read whom each one went to.
 		$emails = user_can( $reader, 'manage_options' ) ? [ 'emails' => ReleaseEmailLog::of( (int) $post->ID ) ] : [];
 
-		return $this->row( $post, $reader ) + $this->text( $post ) + [ 'payment' => ReleasePayment::details( (int) $post->ID ) ] + $emails;
+		return $this->row( $post, $reader ) + $this->text( $post ) + [ 'payment' => ReleasePayment::details( (int) $post->ID ), 'can_trash' => ReleaseRemoval::allowed( $post, $reader ) ] + $emails;
 	}
 
 	/** A published release for anyone, as a row or with its text. @return array<string,mixed> */
