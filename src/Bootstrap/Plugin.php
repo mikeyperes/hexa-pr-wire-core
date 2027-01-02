@@ -114,6 +114,7 @@ final class Plugin {
 				->add( new \HexaPrWire\Core\Admin\ReleaseProfiles() )
 				->add( new \HexaPrWire\Core\Integrations\ReleaseProfileApi() )
 				->add( new \HexaPrWire\Core\Workflow\ReleaseApprovalApi( $access, $record ) )
+				->add( new \HexaPrWire\Core\Workflow\ReleaseSearchApi( $publications ) )
 				->add( new \HexaPrWire\Core\Workflow\ReleaseManageApi( $access, $record, $delivery, $push ) )
 				->add( new \HexaPrWire\Core\Workflow\ReleaseApprovalNotice() )
 				->add( new \HexaPrWire\Core\Admin\ReleaseApprovalTab() )

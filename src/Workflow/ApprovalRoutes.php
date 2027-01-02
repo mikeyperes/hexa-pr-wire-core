@@ -68,6 +68,13 @@ abstract class ApprovalRoutes implements Module {
 		return $user instanceof \WP_User ? $user : null;
 	}
 
+	/** The releases a request names by ID, or null when it names none. An empty list must stay empty: WordPress reads "no IDs" as "every post". @return int[]|null */
+	protected function named( \WP_REST_Request $request ): ?array {
+		$ids = $request->get_param( 'ids' );
+
+		return null === $ids ? null : ( array_slice( array_values( array_filter( wp_parse_id_list( $ids ) ) ), 0, 100 ) ?: [ 0 ] );
+	}
+
 	/** Whether this account reviews everyone's releases. */
 	protected function sees_all( \WP_User $user ): bool {
 		return user_can( $user, 'manage_options' );

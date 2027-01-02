@@ -56,7 +56,7 @@ final class ReleaseApprovalApi extends ApprovalRoutes {
 			'order' => 'DESC',
 			'ignore_sticky_posts' => true,
 			's' => sanitize_text_field( (string) $request->get_param( 'q' ) ),
-		] );
+		] + ( null === $this->named( $request ) ? [] : [ 'post__in' => $this->named( $request ) ] ) );
 
 		return $this->success( [
 			'releases' => array_map( fn ( \WP_Post $post ): array => $this->record->public( $post, false ), $query->posts ),
@@ -115,6 +115,11 @@ final class ReleaseApprovalApi extends ApprovalRoutes {
 			$args['post_status'] = [ 'publish', 'pending' ];
 			null === $own ? $args['post__not_in'] = array_values( $waiting ) : $args['post__in'] = array_values( array_diff( $own, $waiting ) ) ?: [ 0 ];
 		}
+		$named = $this->named( $request );
+		if ( null !== $named ) {
+			$allowed = isset( $args['post__in'] ) ? array_intersect( $named, $args['post__in'] ) : array_diff( $named, $args['post__not_in'] ?? [] );
+			$args['post__in'] = array_values( $allowed ) ?: [ 0 ];
+		}
 		$query = new \WP_Query( $args );
 		$counts = [];
 		foreach ( self::STATUSES as $name ) {
@@ -130,6 +135,7 @@ final class ReleaseApprovalApi extends ApprovalRoutes {
 			'pages' => (int) $query->max_num_pages,
 			'counts' => $counts,
 			'sees_all' => null === $own,
+			'actor_id' => (int) $actor->ID,
 			'can_approve' => $this->policy->can_publish( (int) $actor->ID ) || PodcastRegistry::owned_by( $actor ),
 		] );
 	}

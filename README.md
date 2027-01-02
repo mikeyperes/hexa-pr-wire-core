@@ -9,6 +9,13 @@ Versioned source-site ownership for Hexa PR Wire customers, publications, releas
 
 ## Features
 
+### Search for the phone app (2.35.0)
+
+- **Does:** gives the app's server the words of every release, so the app can search titles, text, people, outlets and places, forgive typing mistakes and filter. What a search shows is still decided here for each person.
+- **Switch:** the Approvals tab switch and key.
+- **Contract:** [Approval calls](docs/approval-calls.md) (`search`, `ids`, `actor_id`).
+- **Code:** `src/Workflow/ReleaseSearchApi.php`. Test: `wp eval-file tests/release-search-wp.php` (read-only).
+
 ### Podcasts that register themselves (2.34.0)
 - **Does:** a podcast site asks to send a press release for every new episode. The site proves itself with its own private press feed, the administrators are notified, and one of them approves it in the app or on the Podcasts tab. Approval makes the owner's customer account when they have none (no email is sent) and keeps the outlets its releases go to. The release writer then takes the podcast over. Each release goes to the podcast's owner first; after their yes it waits for Hexa PR Wire, which publishes it. A release handed in with `contacts` now shows them in its contact information.
 - **Switch:** the Approvals tab switch. Without an approval nothing a podcast sends has any effect.

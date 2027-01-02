@@ -7,10 +7,14 @@ that does not exist. A good answer is `{success: true, data}`, a refusal `{succe
 
 ## Calls
 
-- `GET published` (`q`, `page`, `per_page`), no actor: every published release, the newest first, without private facts.
+- `GET search` (`after`, `per_page`, `changed_since`), no actor: the words and filter values of every release, by ID, for
+  the app server's search index. `changed_since` is in seconds; `next` is the `after` of the next part, 0 at the end. It
+  holds who owns each release and no address, payment, note or message.
+- `GET published` (`q`, `ids`, `page`, `per_page`), no actor: every published release, the newest first, without private facts.
 - `GET published/ID`, no actor: one published release with its text.
 - `GET profile`: the acting person's own profile.
-- `GET releases` (`status`, `q`, `page`, `per_page`): the releases they may see, with `counts`.
+- `GET releases` (`status`, `q`, `ids`, `page`, `per_page`): the releases they may see, with `counts` and their own
+  `actor_id`. `ids` names up to 100 releases; those that are not theirs to see are left out.
 - `POST releases`: hands in a finished release for review; `contacts` is a list of `name` and `url`.
 - `GET releases/ID`: one release with every detail.
 - `POST releases/ID/approve`, publishing rights: publishes it, as the editor's Publish button.
